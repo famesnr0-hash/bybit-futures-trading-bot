@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""Autonomous Bybit Futures Demo Trading Bot for Crypto & Gold (XAUUSDT).
+
+Runs a 100% autonomous trading loop:
+  1. Synchronizes wallet balance & active positions from Bybit.
+  2. Enforces daily drawdown circuit breaker (halts new trades if balance drops > 5% today).
+  3. Manages open positions (breakeven stop trailing once in profit).
+  4. Scans symbols (BTCUSDT, ETHUSDT, SOLUSDT, XAUUSDT) on configured timeframe.
+  5. Evaluates Long & Short setups on completed candles.
+  6. Plans exits (ATR/Swing-based Stop-Loss & Take-Profit with min 1.5R-2R reward).
+  7. Calculates position size respecting risk budget (1-2% max loss, leverage cap, step size).
+  8. Passes order through futures risk gate (liquidation buffer, margin availability, limits).
+  9. Automatically executes bracket orders with attached TP & SL on Bybit Demo/Testnet.
+  10. Writes structured logs to console and 'bot.log'.
+
+Usage:
+  python auto_bot.py --mode demo --symbols BTCUSDT,XAUUSDT
+  python auto_bot.py --mode testnet --symbols BTCUSDT,ETHUSDT,XAUUSDT --timeframe 15
+  python auto_bot.py --once --dry-run
+"""
+
+import os
+import sys
+import time
+import argparse
+import logging
+from datetime import datetime, timezone
+from dotenv import load_dotenv
+
+# Ensure local imports work regardless of working directory
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(SCRIPT_DIR, "trader-broker"))
+sys.path.insert(0, os.path.join(SCRIPT_DIR, "trader-scanner"))
+sys.path.insert(0, os.path.join(SCRIPT_DIR, "trader-entry"))
+sys.path.insert(0, os.path.join(SCRIPT_DIR, "trader-exit"))
+sys.path.insert(0, os.path.join(SCRIPT_DIR, "trader-budget"))
+sys.path.insert(0, os.path.join(SCRIPT_DIR, "trader-risk"))
+sys.path.insert(0, os.path.join(SCRIPT_DIR, "trader-pelosi"))
+
+from ticket import BybitBroker
+from scan import BybitScanner, is_market_open
+from entry import BybitEntryDetector
+from exit import BybitExitPlanner
+from size import BybitPositionSizer
+from check import BybitRiskGate
+from sentiment import BybitSentimentTracker
+
+
+def setup_logger(log_file="bot.log") -> logging.Logger:
+    """Configures dual logging to console and local bot.log file."""
+    logger = logging.getLogger("AutoBot")
+    logger.setLevel(logging.INFO)
+    logger.handlers = []
+
+    # Console handler
+    ch = logging.StreamHandler(sys.stdout)
+    ch.setLevel(logging.INFO)
+    ch_formatter = logging.Formatter("[%(asctime)s] %(levelname)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+    ch.setFormatter(ch_formatter)
+    logger.addHandler(ch)
+
+    # File handler
+    fh = logging.FileHandler(os.path.join(SCRIPT_DIR, log_file), encoding="utf-8")
+    fh.setLevel(logging.INFO)
+    fh_formatter = logging.Formatter("[%(asctime)s] %(levelname)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+    fh.setFormatter(fh_formatter)
+    logger.addHandler(fh)
+
+    return logger
+
+
+class AutonomousTradingBot:
+    """End-to-end autonomous futures trading execution engine."""
+
+    def __init__(
+        self,
+        symbols: list[str],
+        timeframe: str = "15",
+        mode: str = "demo",
+        risk_pct: float = 2.0,
+        leverage: int = 5,
+        dry_run: bool = False,
+        logger: logging.Logger = None
+    ):
+        self.symbols = [s.strip().upper() for s in symbols if s.strip()]
+        self.timeframe = str(timeframe)
+        self.mode = mode.lower()
+        self.is_testnet = (self.mode == "testnet")
+        self.is_demo = (self.mode == "demo")
+        self.risk_pct = risk_pct
+        self.leverage = leverage
+        self.dry_run = dry_run
+        self.logger = logger or logging.getLogger("AutoBot")
+
+        self.logger.info("=" * 65)
+        self.logger.info("   INITIALIZING AUTONOMOUS BYBIT DERIVATIVES TRADING BOT")
+        self.logger.info(f"   Mode         : {self.mode.upper()}")
+        self.logger.info(f"   Symbols      : {', '.join(self.symbols)}")
+        self.logger.info(f"   Timeframe    : {self.timeframe}m")
+        self.logger.info(f"   Max Risk/Trd : {self.risk_pct}%")
+        self.logger.info(f"   Leverage     : {self.leverage}x")
+        self.logger.info(f"   Dry Run      : {'ENABLED' if self.dry_run else 'DISABLED'}")
+        self.logger.info("=" * 65)
+
+        # Initialize submodules
+        self.broker = BybitBroker(testnet=self.is_testnet, demo=self.is_demo)
+        self.scanner = BybitScanner(testnet=self.is_testnet, demo=self.is_demo)
+        self.entry_detector = BybitEntryDetector(testnet=self.is_testnet, demo=self.is_demo)
+        self.exit_planner = BybitExitPlanner(default_rr=2.0, atr_multiplier=1.5)
+        self.position_sizer = BybitPositionSizer(default_risk_pct=self.risk_pct, default_leverage=self.leverage)
+        self.risk_gate = BybitRiskGate(max_risk_pct=self.risk_pct)
+        self.sentiment_tracker = BybitSentimentTracker(testnet=self.is_testnet, demo=self.is_demo)
+
+        # Cache instrument specifications
+        self.instrument_specs = {}
+        for s in self.symbols:
+            try:
+                self.instrument_specs[s] = self.broker.get_instrument_info(s)
+            except Exception as e:
+                self.logger.warning(f"Could not load instrument specs for {s}: {e}")
+
+    def manage_active_positions(self, active_positions: list[dict]):
+        """Manages active positions, handles trailing stops, and breakeven adjustments."""
+        if not active_positions:
+            return
+
+        self.logger.info(f"[*] Managing {len(active_positions)} active position(s):")
+        for pos in active_positions:
+            symbol = pos["symbol"]
+            side = pos["side"]  # Buy (Long) or Sell (Short)
+            size = pos["size"]
+            entry = pos["entryPrice"]
+            mark = pos["markPrice"]
+            upnl = pos["unrealisedPnl"]
+            sl = pos.get("stopLoss")
+            tp = pos.get("takeProfit")
+
+            self.logger.info(f"    - {symbol} {side} {size} | Entry: {entry} | Mark: {mark} | uPnL: ${upnl:+.2f} | SL: {sl} | TP: {tp}")
+
+            # Check Breakeven Rule:
+            # If position is in profit by more than 1.5%, move Stop-Loss to Entry if not already at or better than entry
+            if side == "Buy":
+                profit_pct = ((mark - entry) / entry) * 100
+                if profit_pct >= 1.5 and (sl is None or sl < entry):
+                    self.logger.info(f"[+] {symbol} LONG is up {profit_pct:.2f}% (>= 1.5%). Moving SL to Breakeven @ {entry}...")
+                    if not self.dry_run:
+                        self.broker.set_breakeven_or_trailing(symbol, stop_loss=entry)
+            else:
+                profit_pct = ((entry - mark) / entry) * 100
+                if profit_pct >= 1.5 and (sl is None or sl > entry):
+                    self.logger.info(f"[+] {symbol} SHORT is up {profit_pct:.2f}% (>= 1.5%). Moving SL to Breakeven @ {entry}...")
+                    if not self.dry_run:
+                        self.broker.set_breakeven_or_trailing(symbol, stop_loss=entry)
+
+    def execute_cycle(self):
+        """Executes a single end-to-end trading loop cycle."""
+        self.logger.info("\n" + "-" * 65)
+        self.logger.info(f"[*] Starting Trading Cycle at {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
+
+        # 1. Fetch Account Balance & Open Positions
+        try:
+            balance_info = self.broker.get_wallet_balance()
+            equity = balance_info["totalEquity"]
+            avail_bal = balance_info["availableBalance"]
+            self.logger.info(f"[+] Account Balance: Equity = ${equity:,.2f} | Available = ${avail_bal:,.2f} | uPnL = ${balance_info['unrealisedPnl']:+,.2f}")
+        except Exception as e:
+            self.logger.warning(f"[!] Could not query live balance (API key may be missing or read-only): {e}")
+            equity = 10000.0  # Default demo baseline for simulation
+            avail_bal = 10000.0
+
+        # Update Risk Tracking
+        risk_state = self.risk_gate.update_balance_tracking(equity, avail_bal)
+        drawdown_pct = risk_state.get("drawdown_pct", 0.0)
+        self.logger.info(f"[*] Daily Drawdown: {drawdown_pct:.2f}% (Threshold: {self.risk_gate.daily_drawdown_limit_pct}%)")
+
+        # 2. Check Daily Drawdown Circuit Breaker
+        if risk_state.get("circuit_breaker_active", False):
+            self.logger.critical("[!] CIRCUIT BREAKER TRIGGERED: Daily drawdown limit exceeded! Halting new trade entries.")
+            return
+
+        # 3. Fetch & Manage Active Positions
+        try:
+            active_positions = self.broker.get_positions()
+        except Exception as e:
+            self.logger.warning(f"Could not fetch positions: {e}")
+            active_positions = []
+
+        self.manage_active_positions(active_positions)
+        active_symbols = [p["symbol"].upper() for p in active_positions if float(p.get("size", 0)) > 0]
+
+        # 4. Check Open Position Limit
+        if len(active_symbols) >= self.risk_gate.max_open_positions:
+            self.logger.info(f"[i] Max positions limit reached ({len(active_symbols)}/{self.risk_gate.max_open_positions}). Skipping new setups.")
+            return
+
+        # 5. Scan Symbols for Setups
+        for symbol in self.symbols:
+            # Check market open status (especially for Gold / XAUUSDT)
+            is_open, open_msg = is_market_open(symbol)
+            if not is_open:
+                self.logger.info(f"[~] {symbol}: Market Closed ({open_msg}). Skipping.")
+                continue
+
+            # Skip if already holding a position
+            if symbol in active_symbols:
+                self.logger.info(f"[~] {symbol}: Already holding active position. Skipping new entry.")
+                continue
+
+            self.logger.info(f"[*] Analyzing {symbol} ({self.timeframe}m)...")
+
+            # Check Entry Signals
+            try:
+                entry_eval = self.entry_detector.evaluate_entry(symbol, interval=self.timeframe)
+            except Exception as e:
+                self.logger.error(f"[-] Error evaluating entry for {symbol}: {e}")
+                continue
+
+            if not entry_eval.get("triggered", False):
+                self.logger.info(f"    - {symbol}: No trigger (Price: {entry_eval.get('price')}, RSI: {entry_eval.get('rsi', 0):.1f})")
+                continue
+
+            # Setup Triggered!
+            direction = entry_eval["direction"]
+            setup = entry_eval["setup"]
+            entry_price = entry_eval["entry_price"]
+            atr = entry_eval.get("atr")
+            swing_low = entry_eval.get("swing_low")
+            swing_high = entry_eval.get("swing_high")
+
+            self.logger.info(f"[!] SETUP TRIGGERED on {symbol}: {direction} ({setup}) @ ${entry_price:,.2f} | Reason: {entry_eval['reason']}")
+
+            # Check Sentiment Confirmation for Crypto
+            if symbol in ("BTCUSDT", "ETHUSDT"):
+                try:
+                    sentiment = self.sentiment_tracker.analyze_sentiment(symbol)
+                    self.logger.info(f"    - Sentiment check: {sentiment['sentiment']} (Score: {sentiment['sentiment_score']}) | Funding: {sentiment['funding'].get('funding_bias')}")
+                    # If heavily overheated against our trade, skip
+                    if direction == "LONG" and sentiment["sentiment"] == "LONG_SQUEEZE_RISK":
+                        self.logger.warning(f"    [!] Skipping LONG on {symbol}: Extreme funding rate indicates imminent long squeeze risk!")
+                        continue
+                    elif direction == "SHORT" and sentiment["sentiment"] == "SHORT_SQUEEZE_RISK":
+                        self.logger.warning(f"    [!] Skipping SHORT on {symbol}: Negative funding rate indicates imminent short squeeze risk!")
+                        continue
+                except Exception as e:
+                    self.logger.warning(f"    Sentiment check skipped: {e}")
+
+            # 6. Exit Planning (SL and TP)
+            try:
+                exit_plan = self.exit_planner.plan_trade(
+                    symbol=symbol,
+                    direction=direction,
+                    entry_price=entry_price,
+                    atr=atr,
+                    swing_low=swing_low,
+                    swing_high=swing_high
+                )
+            except Exception as e:
+                self.logger.error(f"[-] Exit planning rejected for {symbol}: {e}")
+                continue
+
+            stop_loss = exit_plan["stop_loss"]
+            take_profit = exit_plan["take_profit"]
+            rr_ratio = exit_plan["reward_risk_ratio"]
+
+            self.logger.info(f"    - Exit Plan: SL = {stop_loss} | TP = {take_profit} | R:R = {rr_ratio:.2f}")
+
+            # 7. Sizing & Liquidation Check
+            lot_info = self.instrument_specs.get(symbol)
+            try:
+                order_plan = self.position_sizer.size_order(
+                    symbol=symbol,
+                    direction=direction,
+                    entry_price=entry_price,
+                    stop_loss_price=stop_loss,
+                    take_profit_price=take_profit,
+                    balance=avail_bal,
+                    risk_pct=self.risk_pct,
+                    leverage=self.leverage,
+                    lot_info=lot_info
+                )
+            except Exception as e:
+                self.logger.error(f"[-] Position sizing rejected for {symbol}: {e}")
+                continue
+
+            self.logger.info(f"    - Sizing: Qty = {order_plan['qty']} ({order_plan['qty_str']}) | Notional = ${order_plan['notional_value']:,.2f} | Risk = ${order_plan['actual_risk_dollars']:.2f} ({order_plan['actual_risk_pct']}%)")
+            self.logger.info(f"    - Liquidation Price = ${order_plan['liquidation_price']:,.2f} ({order_plan['liquidation_status']})")
+
+            # 8. Risk Gate Validation
+            passed, reasons = self.risk_gate.check_order(
+                order=order_plan,
+                current_equity=equity,
+                available_balance=avail_bal,
+                active_positions=active_positions
+            )
+
+            if not passed:
+                self.logger.warning(f"[-] Trade rejected by Risk Gate: {', '.join(reasons)}")
+                continue
+
+            self.logger.info(f"[+] Risk Gate PASSED! All risk requirements satisfied.")
+
+            # 9. Order Execution
+            side = order_plan["side"]  # Buy or Sell
+            qty = order_plan["qty"]
+
+            if self.dry_run:
+                self.logger.info(f"[DRY RUN] >> Simulating Order Execution: {symbol} {side} {qty} @ Market (SL: {stop_loss}, TP: {take_profit}) <<")
+                continue
+
+            self.logger.info(f">>> EXECUTING LIVE BYBIT ORDER: {symbol} {side} {qty} (SL: {stop_loss}, TP: {take_profit}) <<<")
+            try:
+                exec_res = self.broker.place_bracket_order(
+                    symbol=symbol,
+                    side=side,
+                    qty=qty,
+                    order_type="Market",
+                    take_profit=take_profit,
+                    stop_loss=stop_loss,
+                    leverage=self.leverage
+                )
+                if exec_res.get("success"):
+                    self.logger.info(f"[+] ORDER FILLED SUCCESSFULLY! Bybit Order ID: {exec_res.get('orderId')}")
+                    active_symbols.append(symbol)
+                else:
+                    self.logger.error(f"[-] Order placement failed: {exec_res.get('error')}")
+            except Exception as e:
+                self.logger.error(f"[-] Execution exception for {symbol}: {e}")
+
+    def run_loop(self, poll_interval_seconds: int = 60):
+        """Runs continuous autonomous loop."""
+        self.logger.info(f"[*] Starting autonomous trading loop (polling every {poll_interval_seconds}s). Press Ctrl+C to stop.")
+        try:
+            while True:
+                self.execute_cycle()
+                self.logger.info(f"[*] Sleeping for {poll_interval_seconds}s until next check...")
+                time.sleep(poll_interval_seconds)
+        except KeyboardInterrupt:
+            self.logger.info("\n[!] User stopped autonomous trading bot. Exiting cleanly.")
+
+
+# -------------------------------- CLI Commands --------------------------------
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Autonomous Bybit Futures Demo Trading Bot")
+    parser.add_argument("--mode", choices=["demo", "testnet", "mainnet"], default="demo",
+                        help="Execution mode: 'demo' (api-demo.bybit.com) or 'testnet' (api-testnet.bybit.com)")
+    parser.add_argument("--symbols", default="BTCUSDT,ETHUSDT,XAUUSDT",
+                        help="Comma-separated symbols to trade (e.g. BTCUSDT,ETHUSDT,XAUUSDT)")
+    parser.add_argument("--timeframe", default="15",
+                        help="Candle timeframe in minutes (5, 15, 60)")
+    parser.add_argument("--risk", type=float, default=2.0,
+                        help="Max capital risk percentage per trade (default 2.0%)")
+    parser.add_argument("--leverage", type=int, default=5,
+                        help="Default leverage to apply (default 5)")
+    parser.add_argument("--poll-interval", type=int, default=60,
+                        help="Interval in seconds between scan cycles in loop mode (default 60s)")
+    parser.add_argument("--once", action="store_true",
+                        help="Run a single evaluation cycle and exit immediately")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Simulate execution without sending live orders to Bybit")
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+    logger = setup_logger()
+
+    symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
+
+    bot = AutonomousTradingBot(
+        symbols=symbols,
+        timeframe=args.timeframe,
+        mode=args.mode,
+        risk_pct=args.risk,
+        leverage=args.leverage,
+        dry_run=args.dry_run,
+        logger=logger
+    )
+
+    if args.once:
+        bot.execute_cycle()
+    else:
+        bot.run_loop(poll_interval_seconds=args.poll_interval)
+
+
+if __name__ == "__main__":
+    main()

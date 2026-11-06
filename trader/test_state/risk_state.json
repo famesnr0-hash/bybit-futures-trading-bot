@@ -1,0 +1,10 @@
+{
+  "date": "2026-11-06",
+  "daily_start_balance": 10000.0,
+  "daily_peak_equity": 10000.0,
+  "circuit_breaker_active": true,
+  "trades_today": 0,
+  "current_equity": 9400.0,
+  "available_balance": 9400.0,
+  "drawdown_pct": 6.0
+}
