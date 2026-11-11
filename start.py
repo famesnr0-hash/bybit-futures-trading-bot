@@ -46,7 +46,7 @@ def _fetch_live_metrics():
 
     positions = []
     try:
-        positions = broker.get_open_positions()
+        positions = broker.get_positions()
     except Exception as e:
         print(f"[!] Hourly task positions check failed: {e}")
 

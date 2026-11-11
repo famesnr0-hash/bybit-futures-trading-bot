@@ -186,7 +186,15 @@ class BybitBroker:
                 usdt_coin = next((c for c in coin_list if c.get("coin") == coin), {})
                 
                 total_equity = float(acc.get("totalEquity") or 0.0)
-                available_balance = float(acc.get("totalAvailableBalance") or usdt_coin.get("availableToWithdraw") or 0.0)
+                raw_avail = acc.get("totalAvailableBalance") or usdt_coin.get("availableToWithdraw")
+                if raw_avail not in (None, ""):
+                    available_balance = float(raw_avail)
+                else:
+                    coin_bal = float(usdt_coin.get("walletBalance") or total_equity or 0.0)
+                    pos_im = float(usdt_coin.get("totalPositionIM") or 0.0)
+                    ord_im = float(usdt_coin.get("totalOrderIM") or 0.0)
+                    locked = float(usdt_coin.get("locked") or 0.0)
+                    available_balance = max(0.0, coin_bal - pos_im - ord_im - locked)
                 total_upnl = float(acc.get("totalPerpUPL") or 0.0)
                 wallet_balance = float(acc.get("totalWalletBalance") or 0.0)
 

@@ -35,11 +35,13 @@ def download_journal():
     return {"error": "No journal records found yet."}
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 @app.get("/journal", response_class=HTMLResponse)
 def index():
     """Live Trading Dashboard & Journal Viewer."""
     trades = journal.get_recent_trades(limit=50)
+    snap = journal.get_latest_snapshot()
+    bal_badge = f" | Equity: ${snap.get('wallet_balance', 0):,.2f}" if snap else ""
 
     rows_html = ""
     if not trades:
@@ -88,7 +90,7 @@ def index():
             <div class="header">
                 <div>
                     <h1 style="margin:0 0 6px 0; font-size: 24px;">🤖 Bybit Autonomous Trading Bot</h1>
-                    <span class="badge">● BOT ACTIVE & SCANNING (24/7)</span>
+                    <span class="badge">● BOT ACTIVE & SCANNING (24/7){bal_badge}</span>
                 </div>
                 <div>
                     <a href="/download-journal" class="btn">📥 Download Daily Journal (CSV)</a>
