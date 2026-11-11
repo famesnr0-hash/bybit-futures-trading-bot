@@ -1,6 +1,10 @@
 # Environment & Secret Credentials
 .env
 .env.local
+local_secret*
+local_secrate*
+*secret*
+*.db
 
 # Python caches & build artifacts
 __pycache__/

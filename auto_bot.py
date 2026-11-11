@@ -45,6 +45,10 @@ from size import BybitPositionSizer
 from check import BybitRiskGate
 from sentiment import BybitSentimentTracker
 
+sys.path.insert(0, SCRIPT_DIR)
+import journal
+import telegram_reporter
+
 
 def setup_logger(log_file="bot.log") -> logging.Logger:
     """Configures dual logging to console and local bot.log file."""
@@ -321,6 +325,32 @@ class AutonomousTradingBot:
                 if exec_res.get("success"):
                     self.logger.info(f"[+] ORDER FILLED SUCCESSFULLY! Bybit Order ID: {exec_res.get('orderId')}")
                     active_symbols.append(symbol)
+                    try:
+                        journal.log_trade(
+                            symbol=symbol,
+                            side=side,
+                            entry_price=entry_price,
+                            sl=stop_loss,
+                            tp=take_profit,
+                            qty=qty,
+                            reason=setup.get("reason", ""),
+                            balance=equity,
+                            status="OPEN",
+                        )
+                    except Exception as je:
+                        self.logger.warning(f"Failed to log trade to journal: {je}")
+                    try:
+                        telegram_reporter.send_trade_alert(
+                            symbol=symbol,
+                            side=side,
+                            entry_price=entry_price,
+                            sl=stop_loss,
+                            tp=take_profit,
+                            qty=qty,
+                            reason=setup.get("reason", ""),
+                        )
+                    except Exception as te:
+                        self.logger.warning(f"Failed to send Telegram alert: {te}")
                 else:
                     self.logger.error(f"[-] Order placement failed: {exec_res.get('error')}")
             except Exception as e:
@@ -341,16 +371,23 @@ class AutonomousTradingBot:
 # -------------------------------- CLI Commands --------------------------------
 
 def parse_args():
+    load_dotenv()
+    default_mode = "testnet" if os.getenv("BYBIT_TESTNET", "False").strip().lower() in ("true", "1", "yes") else "demo"
+    default_symbols = os.getenv("TRADING_SYMBOLS", "BTCUSDT,ETHUSDT,XAUUSDT")
+    default_tf = os.getenv("TIMEFRAME", "15")
+    default_risk = float(os.getenv("MAX_CAPITAL_RISK_PERCENT", "2.0"))
+    default_lev = int(os.getenv("DEFAULT_LEVERAGE", "5"))
+
     parser = argparse.ArgumentParser(description="Autonomous Bybit Futures Demo Trading Bot")
-    parser.add_argument("--mode", choices=["demo", "testnet", "mainnet"], default="demo",
+    parser.add_argument("--mode", choices=["demo", "testnet", "mainnet"], default=default_mode,
                         help="Execution mode: 'demo' (api-demo.bybit.com) or 'testnet' (api-testnet.bybit.com)")
-    parser.add_argument("--symbols", default="BTCUSDT,ETHUSDT,XAUUSDT",
+    parser.add_argument("--symbols", default=default_symbols,
                         help="Comma-separated symbols to trade (e.g. BTCUSDT,ETHUSDT,XAUUSDT)")
-    parser.add_argument("--timeframe", default="15",
+    parser.add_argument("--timeframe", default=default_tf,
                         help="Candle timeframe in minutes (5, 15, 60)")
-    parser.add_argument("--risk", type=float, default=2.0,
+    parser.add_argument("--risk", type=float, default=default_risk,
                         help="Max capital risk percentage per trade (default 2.0%)")
-    parser.add_argument("--leverage", type=int, default=5,
+    parser.add_argument("--leverage", type=int, default=default_lev,
                         help="Default leverage to apply (default 5)")
     parser.add_argument("--poll-interval", type=int, default=60,
                         help="Interval in seconds between scan cycles in loop mode (default 60s)")

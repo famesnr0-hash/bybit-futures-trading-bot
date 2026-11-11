@@ -3,7 +3,7 @@
 
 Runs:
 1. Autonomous Bybit Trading Engine in background thread
-2. Hourly Telegram Reporter
+2. Hourly Telegram Reporter (with live Bybit Demo equity & positions)
 3. FastAPI Web Dashboard & Journal Downloader on $PORT
 """
 
@@ -17,35 +17,90 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(SCRIPT_DIR, "trader-broker"))
+sys.path.insert(0, os.path.join(SCRIPT_DIR, "trader-risk"))
+
 import auto_bot
 import web_server
 import telegram_reporter
 import journal
+from ticket import BybitBroker
+from check import BybitRiskGate
+
+
+def _fetch_live_metrics():
+    """Fetches real equity, open positions, and drawdown."""
+    is_testnet = os.getenv("BYBIT_TESTNET", "False").strip().lower() in ("true", "1", "yes")
+    is_demo = os.getenv("BYBIT_DEMO", "True").strip().lower() in ("true", "1", "yes")
+    if is_demo:
+        is_testnet = False
+
+    broker = BybitBroker(testnet=is_testnet, demo=is_demo)
+    equity = 0.0
+    try:
+        bal = broker.get_wallet_balance()
+        equity = float(bal.get("totalEquity", 0.0))
+    except Exception as e:
+        print(f"[!] Hourly task wallet check failed: {e}")
+
+    positions = []
+    try:
+        positions = broker.get_open_positions()
+    except Exception as e:
+        print(f"[!] Hourly task positions check failed: {e}")
+
+    risk_gate = BybitRiskGate()
+    state = risk_gate.load_state()
+    start_bal = float(state.get("daily_start_balance") or equity or 1.0)
+    drawdown_pct = float(state.get("drawdown_pct", 0.0))
+    daily_pnl = (equity - start_bal) if equity > 0 else 0.0
+    return equity, drawdown_pct, positions, daily_pnl
 
 
 def run_bot_loop():
     """Runs the trading loop in the background."""
     print("[*] Starting Background Trading Engine thread...")
     try:
+        # Ensure sys.argv doesn't pass uvicorn args to auto_bot's argparse
+        sys.argv = ["auto_bot.py"]
         auto_bot.main()
     except Exception as e:
         print(f"[!] Trading loop exception: {e}")
 
 
 def run_hourly_telegram_task():
-    """Sends hourly Telegram status report."""
+    """Sends hourly Telegram status report and logs DB snapshot."""
     def task():
         print("[*] Dispatching Hourly Telegram Status...")
         try:
-            # Send hourly report using last known wallet metrics
+            equity, drawdown_pct, positions, daily_pnl = _fetch_live_metrics()
+            journal.log_hourly_snapshot(
+                balance=equity,
+                drawdown_pct=drawdown_pct,
+                open_count=len(positions),
+                notes=f"Daily PnL: {daily_pnl:+.2f} USDT",
+            )
             telegram_reporter.send_hourly_report(
-                balance=1000.0,
-                drawdown_pct=0.0,
-                open_positions=[],
-                daily_pnl=0.0
+                balance=equity,
+                drawdown_pct=drawdown_pct,
+                open_positions=positions,
+                daily_pnl=daily_pnl,
             )
         except Exception as e:
             print(f"[!] Error sending hourly Telegram update: {e}")
+
+    # Send startup message once after a short delay
+    time.sleep(10)
+    try:
+        equity, drawdown_pct, positions, daily_pnl = _fetch_live_metrics()
+        telegram_reporter.send_message(
+            f"🚀 <b>Bybit Autonomous Bot Started!</b>\n"
+            f"<b>Equity:</b> <code>${equity:,.2f} USDT</code>\n"
+            f"<b>Open Positions:</b> {len(positions)}"
+        )
+    except Exception as e:
+        print(f"[!] Startup Telegram notice skipped: {e}")
 
     schedule.every().hour.do(task)
     while True:
@@ -54,6 +109,8 @@ def run_hourly_telegram_task():
 
 
 if __name__ == "__main__":
+    journal.init_journal_db()
+
     # 1. Start Bot Engine in Daemon Thread
     bot_thread = threading.Thread(target=run_bot_loop, daemon=True)
     bot_thread.start()
