@@ -102,8 +102,8 @@ def send_trade_alert(symbol: str, side: str, entry_price: float, sl: float, tp: 
     return send_message(text)
 
 
-def send_hourly_report(balance: float, drawdown_pct: float, open_positions: list = None, daily_pnl: float = 0.0):
-    """Sends hourly heartbeat & status summary."""
+def send_hourly_report(balance: float, drawdown_pct: float, open_positions: list = None, daily_pnl: float = 0.0, ai_insight: str = ""):
+    """Sends hourly heartbeat & status summary with optional Gemini AI insights."""
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     pos_text = "None (Flat)"
     if open_positions:
@@ -115,6 +115,8 @@ def send_hourly_report(balance: float, drawdown_pct: float, open_positions: list
 
     status_emoji = "🟢 HEALTHY" if drawdown_pct < 4.0 else "⚠️ ELEVATED RISK"
 
+    ai_block = f"\n<b>🤖 Gemini AI Insight:</b>\n<i>{ai_insight}</i>\n" if ai_insight else ""
+
     text = (
         f"<b>📊 BYBIT AUTONOMOUS BOT — HOURLY REPORT</b>\n"
         f"<i>Time: {now_str}</i>\n\n"
@@ -123,6 +125,7 @@ def send_hourly_report(balance: float, drawdown_pct: float, open_positions: list
         f"<b>Daily Drawdown:</b> <code>{drawdown_pct:.2f}%</code>\n"
         f"<b>Today's Net PnL:</b> <code>{daily_pnl:+,.2f} USDT</code>\n\n"
         f"<b>Open Positions:</b>\n{pos_text}\n"
+        f"{ai_block}"
     )
     return send_message(text)
 

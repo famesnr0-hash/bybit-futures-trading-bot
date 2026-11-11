@@ -25,6 +25,7 @@ import auto_bot
 import web_server
 import telegram_reporter
 import journal
+import ai_analyst
 from ticket import BybitBroker
 from check import BybitRiskGate
 
@@ -81,11 +82,18 @@ def run_hourly_telegram_task():
                 open_count=len(positions),
                 notes=f"Daily PnL: {daily_pnl:+.2f} USDT",
             )
+            ai_commentary = ""
+            try:
+                ai_commentary = ai_analyst.get_ai_market_commentary()
+            except Exception:
+                pass
+
             telegram_reporter.send_hourly_report(
                 balance=equity,
                 drawdown_pct=drawdown_pct,
                 open_positions=positions,
                 daily_pnl=daily_pnl,
+                ai_insight=ai_commentary,
             )
         except Exception as e:
             print(f"[!] Error sending hourly Telegram update: {e}")
