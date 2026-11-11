@@ -9,17 +9,23 @@ Provides:
 
 import os
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse, FileResponse, PlainTextResponse
 from datetime import datetime, timezone
 import journal
 
 app = FastAPI(title="Bybit Autonomous Trading Bot")
 
 
-@app.get("/healthz")
+@app.api_route("/ping", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+def ping():
+    """Ultra-lightweight keep-alive ping for cron-job.org and monitors (4 bytes)."""
+    return "pong"
+
+
+@app.api_route("/healthz", methods=["GET", "HEAD"])
 def healthz():
     """Health check for Render keep-alive."""
-    return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat()}
+    return {"status": "ok"}
 
 
 @app.get("/download-journal")
