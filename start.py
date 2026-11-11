@@ -51,7 +51,7 @@ def _fetch_live_metrics():
         print(f"[!] Hourly task positions check failed: {e}")
 
     risk_gate = BybitRiskGate()
-    state = risk_gate.load_state()
+    state = risk_gate.load_risk_state()
     start_bal = float(state.get("daily_start_balance") or equity or 1.0)
     drawdown_pct = float(state.get("drawdown_pct", 0.0))
     daily_pnl = (equity - start_bal) if equity > 0 else 0.0
