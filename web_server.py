@@ -105,6 +105,59 @@ def healthz():
     return {"status": "ok"}
 
 
+@app.get("/download-executions")
+def download_executions():
+    """Direct one-click download of all 114+ execution fills from Bybit Demo."""
+    broker = get_broker()
+    all_execs = []
+    if broker:
+        cursor = None
+        for _ in range(10):
+            kwargs = {'category': 'linear', 'limit': 100}
+            if cursor:
+                kwargs['cursor'] = cursor
+            resp = broker.session.get_executions(**kwargs)
+            lst = resp.get('result', {}).get('list', [])
+            if not lst:
+                break
+            all_execs.extend(lst)
+            cursor = resp.get('result', {}).get('nextPageCursor')
+            if not cursor:
+                break
+
+    all_execs.sort(key=lambda x: int(x.get('execTime', 0)))
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "Execution_ID", "Order_ID", "Time_UTC", "Symbol", "Side",
+        "Order_Type", "Exec_Price", "Exec_Qty", "Exec_Value_USDT", "Fee_Paid_USDT"
+    ])
+    for e in all_execs:
+        ts = int(e.get("execTime", 0)) / 1000
+        dt_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S") if ts else ""
+        writer.writerow([
+            e.get("execId", ""),
+            e.get("orderId", ""),
+            dt_str,
+            e.get("symbol", ""),
+            e.get("side", ""),
+            e.get("orderType", ""),
+            e.get("execPrice", ""),
+            e.get("execQty", ""),
+            e.get("execValue", ""),
+            e.get("execFee", "")
+        ])
+
+    csv_content = output.getvalue()
+    filename = f"bybit_all_executions_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
+
 @app.get("/download-journal")
 def download_journal():
     """Direct one-click download of all closed trades from Bybit as CSV."""
@@ -285,9 +338,10 @@ def index():
                     <h1 style="margin:0 0 6px 0; font-size: 24px; font-weight: 800;">🤖 Bybit Autonomous Futures Bot</h1>
                     <span class="badge">● BOT ACTIVE & TRADING (24/7) | Mode: UTA Demo</span>
                 </div>
-                <div style="display:flex; gap:10px;">
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <button onclick="window.location.reload();" class="btn btn-outline">🔄 Refresh</button>
-                    <a href="/download-journal" class="btn">📥 Download Full Journal (CSV)</a>
+                    <a href="/download-journal" class="btn">📥 Closed Trades (CSV)</a>
+                    <a href="/download-executions" class="btn btn-outline">📜 All 114 Fills (CSV)</a>
                 </div>
             </div>
 
