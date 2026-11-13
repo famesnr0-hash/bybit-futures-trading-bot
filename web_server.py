@@ -3,6 +3,7 @@
 
 Provides:
 - Render keep-alive & health check (/healthz, /ping)
+- Interactive TradingView Candlestick Chart with 7 Symbol Tabs
 - Real-time Bybit Open Positions & Equity Viewer
 - Completed Closed Trades History (Bybit V5 PnL)
 - One-click CSV Journal Download (/download-journal)
@@ -12,6 +13,7 @@ import os
 import io
 import csv
 import time
+import json
 from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, Response, PlainTextResponse
@@ -146,7 +148,7 @@ def download_journal():
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 @app.get("/journal", response_class=HTMLResponse)
 def index():
-    """Live Trading Dashboard with Real-Time Positions & Closed PnL History."""
+    """Live Trading Dashboard with TradingView Candlestick Chart, Positions & Closed PnL."""
     data = get_dashboard_data()
     equity = data.get("equity", 0.0)
     wallet = data.get("wallet", 0.0)
@@ -162,6 +164,19 @@ def index():
 
     upnl_color = "#10b981" if upnl >= 0 else "#ef4444"
     realized_color = "#10b981" if total_realized_pnl >= 0 else "#ef4444"
+
+    # Positions mapping for JavaScript chart overlay
+    pos_map_json = json.dumps({
+        p.get("symbol"): {
+            "side": p.get("side"),
+            "size": p.get("size"),
+            "entry": p.get("entryPrice"),
+            "mark": p.get("markPrice"),
+            "tp": p.get("takeProfit"),
+            "sl": p.get("stopLoss"),
+            "pnl": p.get("unrealisedPnl")
+        } for p in positions
+    })
 
     # 1. Build Open Positions Table
     pos_rows_html = ""
@@ -223,16 +238,19 @@ def index():
     <html lang="en">
     <head>
         <meta charset="UTF-8">
-        <meta http-equiv="refresh" content="30">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Bybit Autonomous Trading Bot</title>
+        <!-- TradingView Advanced Real-Time Chart Widget -->
+        <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
         <style>
             body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #0b0f19; color: #f1f5f9; margin: 0; padding: 24px; }}
             .container {{ max-width: 1150px; margin: 0 auto; }}
-            .header {{ display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; padding-bottom: 16px; margin-bottom: 24px; }}
+            .header {{ display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; padding-bottom: 16px; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }}
             .badge {{ background: #065f46; color: #34d399; padding: 6px 14px; border-radius: 9999px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }}
-            .btn {{ background: #2563eb; color: white; padding: 10px 18px; border-radius: 6px; text-decoration: none; font-weight: 600; display: inline-block; transition: background 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }}
+            .btn {{ background: #2563eb; color: white; padding: 10px 18px; border-radius: 6px; text-decoration: none; font-weight: 600; display: inline-block; transition: background 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.2); cursor: pointer; border: none; font-size: 13.5px; }}
             .btn:hover {{ background: #1d4ed8; }}
+            .btn-outline {{ background: transparent; border: 1px solid #3b82f6; color: #60a5fa; }}
+            .btn-outline:hover {{ background: #1e293b; }}
             
             /* Metric Cards */
             .metrics-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 28px; }}
@@ -240,6 +258,16 @@ def index():
             .card-title {{ color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase; margin-bottom: 6px; letter-spacing: 0.5px; }}
             .card-value {{ font-size: 22px; font-weight: 700; color: #f8fafc; }}
             .card-sub {{ font-size: 12px; color: #64748b; margin-top: 4px; }}
+            
+            /* Chart Container & Tabs */
+            .chart-section {{ background: #111827; border: 1px solid #1e293b; border-radius: 12px; padding: 18px; margin-bottom: 32px; }}
+            .chart-header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }}
+            .tabs {{ display: flex; gap: 8px; flex-wrap: wrap; }}
+            .tab-btn {{ background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }}
+            .tab-btn:hover {{ background: #334155; color: #f8fafc; }}
+            .tab-btn.active {{ background: #2563eb; color: #ffffff; border-color: #3b82f6; }}
+            .chart-wrapper {{ height: 500px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937; }}
+            .chart-overlay-info {{ margin-top: 12px; padding: 10px 14px; border-radius: 6px; background: #1e293b; font-size: 13px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }}
             
             /* Tables */
             .section-title {{ font-size: 18px; font-weight: 700; margin: 28px 0 12px 0; display: flex; align-items: center; gap: 8px; }}
@@ -257,7 +285,8 @@ def index():
                     <h1 style="margin:0 0 6px 0; font-size: 24px; font-weight: 800;">🤖 Bybit Autonomous Futures Bot</h1>
                     <span class="badge">● BOT ACTIVE & TRADING (24/7) | Mode: UTA Demo</span>
                 </div>
-                <div>
+                <div style="display:flex; gap:10px;">
+                    <button onclick="window.location.reload();" class="btn btn-outline">🔄 Refresh</button>
                     <a href="/download-journal" class="btn">📥 Download Full Journal (CSV)</a>
                 </div>
             </div>
@@ -288,6 +317,27 @@ def index():
                     <div class="card-title">Bot Uptime</div>
                     <div class="card-value" style="font-size:18px; color:#a78bfa;">Since Nov 12</div>
                     <div class="card-sub">Active for ~48 Hours</div>
+                </div>
+            </div>
+
+            <!-- Candlestick Chart Section -->
+            <div class="chart-section">
+                <div class="chart-header">
+                    <div style="font-size:16px; font-weight:700;">📊 Live Bybit Candlestick Chart (15m Interval)</div>
+                    <div class="tabs" id="symbolTabs">
+                        <button class="tab-btn active" onclick="switchSymbol('BYBIT:BTCUSDT.P', 'BTCUSDT', this)">BTCUSDT</button>
+                        <button class="tab-btn" onclick="switchSymbol('BYBIT:ETHUSDT.P', 'ETHUSDT', this)">ETHUSDT</button>
+                        <button class="tab-btn" onclick="switchSymbol('BYBIT:SOLUSDT.P', 'SOLUSDT', this)">SOLUSDT</button>
+                        <button class="tab-btn" onclick="switchSymbol('BYBIT:DOGEUSDT.P', 'DOGEUSDT', this)">DOGEUSDT</button>
+                        <button class="tab-btn" onclick="switchSymbol('BYBIT:SUIUSDT.P', 'SUIUSDT', this)">SUIUSDT</button>
+                        <button class="tab-btn" onclick="switchSymbol('BYBIT:1000PEPEUSDT.P', '1000PEPEUSDT', this)">1000PEPE</button>
+                        <button class="tab-btn" onclick="switchSymbol('OANDA:XAUUSD', 'XAUUSDT', this)">XAU (Gold)</button>
+                    </div>
+                </div>
+                <div class="chart-wrapper" id="tv_chart_container"></div>
+                <div class="chart-overlay-info" id="chartOverlayInfo">
+                    <span id="posStatusText">Analyzing chart...</span>
+                    <span style="color:#94a3b8; font-size:12px;">Real-time Streaming via TradingView & Bybit</span>
                 </div>
             </div>
 
@@ -337,9 +387,57 @@ def index():
             </table>
 
             <div class="footer">
-                Auto-refreshes every 30 seconds • Bybit V5 Linear Perpetual Futures • Hosted on Render (Frankfurt)
+                Live Websocket Data • Bybit V5 Linear Perpetual Futures • Hosted on Render (Frankfurt)
             </div>
         </div>
+
+        <script>
+            var activePositions = {pos_map_json};
+
+            function renderChart(tvSymbol) {{
+                new TradingView.widget({{
+                    "autosize": true,
+                    "symbol": tvSymbol,
+                    "interval": "15",
+                    "timezone": "Asia/Dhaka",
+                    "theme": "dark",
+                    "style": "1",
+                    "locale": "en",
+                    "toolbar_bg": "#111827",
+                    "enable_publishing": false,
+                    "hide_side_toolbar": false,
+                    "allow_symbol_change": true,
+                    "save_image": false,
+                    "container_id": "tv_chart_container"
+                }});
+            }}
+
+            function updateOverlay(cleanSymbol) {{
+                var infoEl = document.getElementById("posStatusText");
+                if (activePositions[cleanSymbol]) {{
+                    var p = activePositions[cleanSymbol];
+                    var isLong = p.side.toUpperCase() === "BUY" || p.side.toUpperCase() === "LONG";
+                    var color = isLong ? "#34d399" : "#f87171";
+                    infoEl.innerHTML = "<b style='color:" + color + ";'>[ACTIVE POSITION]</b> " + cleanSymbol + " (" + p.side + " " + p.size + ") | <b>Entry:</b> $" + Number(p.entry).toLocaleString() + " | <b style='color:#34d399;'>TP:</b> $" + Number(p.tp).toLocaleString() + " | <b style='color:#f87171;'>SL:</b> $" + Number(p.sl).toLocaleString() + " | <b>Floating PnL:</b> " + (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT";
+                }} else {{
+                    infoEl.innerHTML = "<b>" + cleanSymbol + "</b>: Currently scanning market (No active open position on this symbol)";
+                }}
+            }}
+
+            function switchSymbol(tvSymbol, cleanSymbol, btnEl) {{
+                var buttons = document.querySelectorAll("#symbolTabs .tab-btn");
+                buttons.forEach(function(b) {{ b.classList.remove("active"); }});
+                if (btnEl) btnEl.classList.add("active");
+                renderChart(tvSymbol);
+                updateOverlay(cleanSymbol);
+            }}
+
+            // Initial load with BTCUSDT
+            document.addEventListener("DOMContentLoaded", function() {{
+                renderChart("BYBIT:BTCUSDT.P");
+                updateOverlay("BTCUSDT");
+            }});
+        </script>
     </body>
     </html>
     """
