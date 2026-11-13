@@ -243,9 +243,9 @@ def index():
         <!-- TradingView Advanced Real-Time Chart Widget -->
         <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
         <style>
-            body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #0b0f19; color: #f1f5f9; margin: 0; padding: 24px; }}
-            .container {{ max-width: 1150px; margin: 0 auto; }}
-            .header {{ display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; padding-bottom: 16px; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }}
+            body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #0b0f19; color: #f1f5f9; margin: 0; padding: 14px 18px; }}
+            .container {{ width: 100%; max-width: 100%; margin: 0; box-sizing: border-box; }}
+            .header {{ display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; padding-bottom: 14px; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }}
             .badge {{ background: #065f46; color: #34d399; padding: 6px 14px; border-radius: 9999px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }}
             .btn {{ background: #2563eb; color: white; padding: 10px 18px; border-radius: 6px; text-decoration: none; font-weight: 600; display: inline-block; transition: background 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.2); cursor: pointer; border: none; font-size: 13.5px; }}
             .btn:hover {{ background: #1d4ed8; }}
@@ -253,20 +253,20 @@ def index():
             .btn-outline:hover {{ background: #1e293b; }}
             
             /* Metric Cards */
-            .metrics-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 28px; }}
-            .card {{ background: #111827; border: 1px solid #1e293b; border-radius: 10px; padding: 18px; }}
+            .metrics-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 24px; }}
+            .card {{ background: #111827; border: 1px solid #1e293b; border-radius: 10px; padding: 16px 18px; }}
             .card-title {{ color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase; margin-bottom: 6px; letter-spacing: 0.5px; }}
             .card-value {{ font-size: 22px; font-weight: 700; color: #f8fafc; }}
             .card-sub {{ font-size: 12px; color: #64748b; margin-top: 4px; }}
             
             /* Chart Container & Tabs */
-            .chart-section {{ background: #111827; border: 1px solid #1e293b; border-radius: 12px; padding: 18px; margin-bottom: 32px; }}
-            .chart-header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }}
+            .chart-section {{ background: #111827; border: 1px solid #1e293b; border-radius: 12px; padding: 16px; margin-bottom: 28px; width: 100%; box-sizing: border-box; }}
+            .chart-header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }}
             .tabs {{ display: flex; gap: 8px; flex-wrap: wrap; }}
             .tab-btn {{ background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }}
             .tab-btn:hover {{ background: #334155; color: #f8fafc; }}
             .tab-btn.active {{ background: #2563eb; color: #ffffff; border-color: #3b82f6; }}
-            .chart-wrapper {{ height: 500px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937; }}
+            .chart-wrapper {{ height: 620px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937; }}
             .chart-overlay-info {{ margin-top: 12px; padding: 10px 14px; border-radius: 6px; background: #1e293b; font-size: 13px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }}
             
             /* Tables */
