@@ -26,9 +26,12 @@ logger = logging.getLogger("BybitExit")
 class BybitExitPlanner:
     """Computes and validates Stop Loss and Take Profit levels for futures trades."""
 
-    def __init__(self, default_rr: float = 2.0, atr_multiplier: float = 1.5, min_rr: float = 1.0):
+    def __init__(self, default_rr: float = 2.0, atr_multiplier: float = None, min_rr: float = 1.0):
         self.default_rr = default_rr
-        self.atr_multiplier = atr_multiplier
+        if atr_multiplier is not None:
+            self.atr_multiplier = float(atr_multiplier)
+        else:
+            self.atr_multiplier = float(os.getenv("ATR_MULTIPLIER", "2.2"))
         self.min_rr = min_rr
 
     def plan_trade(

@@ -384,7 +384,6 @@ def index():
                         <button class="tab-btn" onclick="switchSymbol('BYBIT:SOLUSDT.P', 'SOLUSDT', this)">SOLUSDT</button>
                         <button class="tab-btn" onclick="switchSymbol('BYBIT:DOGEUSDT.P', 'DOGEUSDT', this)">DOGEUSDT</button>
                         <button class="tab-btn" onclick="switchSymbol('BYBIT:SUIUSDT.P', 'SUIUSDT', this)">SUIUSDT</button>
-                        <button class="tab-btn" onclick="switchSymbol('BYBIT:1000PEPEUSDT.P', '1000PEPEUSDT', this)">1000PEPE</button>
                         <button class="tab-btn" onclick="switchSymbol('OANDA:XAUUSD', 'XAUUSDT', this)">XAU (Gold)</button>
                     </div>
                 </div>
