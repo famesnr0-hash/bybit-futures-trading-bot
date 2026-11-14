@@ -4,6 +4,31 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 7] — November 14, 2026 (11:50 PM BST)
+### 🎯 Focus: 6-Tab StockNow Dock, Today vs Total Portfolio Split & Hide/Unhide Fullscreen Chart
+
+* **User Problem & Requirements:**
+  - Wanted chart to have full-page width visibility.
+  - Needed an interactive **Hide / Unhide (Collapse / Expand)** toggle for the sidebar.
+  - Required strict separation of **Today's PnL & trades** vs **All-Time total equity & return**.
+  - Added 2 new dedicated tabs (StockNow DSEX-style BTC + Gold stats grid, and full Trading Journal with CSVs) on top of the original 4 tabs, bringing total to 6 tabs.
+
+* **Modifications Implemented:**
+  1. **Sidebar Hide / Unhide Toggle (`toggleSidebar()`):**
+     - Added `[ ◨ Hide Sidebar ]` button in the app bar.
+     - On click, sidebar smoothly collapses and the TradingView chart expands to 100% full-screen width.
+  2. **6 Dedicated Tabs in StockNow-Style Vertical Icon Dock:**
+     - **Tab 1 (💼 Portfolio):** Features `[ 📅 Today (24H) ]` vs `[ 🌐 All-Time (Total) ]` segmented toggle. Today shows UTC 00:00 session realized PnL and trades, while All-Time shows $1,000 base benchmark, total equity ($1,198+), and lifetime win rate.
+     - **Tab 2 (📊 Active Trade):** Live entry price, take-profit, stop-loss, mark price, and unrealized floating PnL of the currently focused symbol.
+     - **Tab 3 (🏢 Watchlist):** Real-time 24h ticker feed (prices, % change, and ACTIVE/SCANNING bot badges) for all 6 coins. Clicking any coin instantly switches the chart.
+     - **Tab 4 (⚙️ Engine & Risk):** Active 24/7 engine status, 2.2x ATR buffer, Best 3 Ranked mode, and Frankfurt cloud status.
+     - **Tab 5 (🪙 BTC & Gold Stats):** Dual StockNow DSEX-style cards. Top card has BTCUSDT live 24h Open, High, Low, Volume, and Turnover grid; Bottom card has XAUUSDT (Gold) matching grid.
+     - **Tab 6 (📖 Trading Journal):** Compact closed trades history table with instant one-click CSV download buttons.
+  3. **Live Open Positions Visibility:**
+     - Real-time active trade banner above chart + live open positions table below chart.
+
+---
+
 ## 📌 [Phase 6] — November 14, 2026 (10:40 PM BST)
 ### 🎯 Focus: Official TradingView Advanced Real-Time Terminal Integration (StockNow Parity)
 
