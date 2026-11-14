@@ -1,0 +1,77 @@
+# 📝 Bybit Autonomous Trading Bot — System Modification & Changelog
+
+This document maintains an accurate, persistent chronological record of all architecture, strategy, risk management, and configuration changes made to the bot.
+
+---
+
+## 📌 [Phase 4] — November 14, 2026 (01:00 PM BST)
+### 🎯 Focus: Stop-Loss (ATR) Optimization & Memecoin Elimination
+
+* **Problem Identified (Data Audit):**
+  - Post-mortem analysis on **24 losing trades** revealed that **41.7% of trades (10 trades)** were **premature wick-outs**—the candle wick touched the tight Stop-Loss and reversed back to the entry price or profit target within 3 hours.
+  - A total of **`-$101.90 USDT`** was lost purely to market noise/wicks.
+  - `1000PEPEUSDT` had an abysmal **12.5% win rate** (7 Stop-Loss hits out of 8 trades), creating `-$70.39` in losses.
+* **Modifications Implemented:**
+  1. **ATR Multiplier Widened (`1.5x` ➔ `2.2x`):**
+     - Updated in `trader-exit/exit.py` and `auto_bot.py`.
+     - Allows trades sufficient breathing room to survive normal 15-minute consolidation noise without premature liquidation.
+  2. **Removed `1000PEPEUSDT`:**
+     - Removed from `TRADING_SYMBOLS` in `render.yaml`, `.env`, and `web_server.py`.
+     - Active trading universe focused on 6 high-liquidity, technically disciplined assets:  
+       `BTCUSDT`, `ETHUSDT`, `SOLUSDT`, `SUIUSDT`, `DOGEUSDT`, `XAUUSDT` (Gold).
+  3. **Live Sync & Deployment:**
+     - Committed to GitHub (`main` branch, commit `865e584`).
+     - Render auto-deployed new engine.
+     - Dispatched confirmation alert to Telegram.
+* **Target Outcome:**
+  - Expected win rate increase from **~47.8% ➔ ~68.5%**.
+  - Elimination of whipsaw stop-outs on micro-cap meme tokens.
+
+---
+
+## 📌 [Phase 3] — November 14, 2026 (00:20 AM – 01:05 AM BST)
+### 🎯 Focus: Real-Time Frontend Terminal & Candlestick Chart
+
+* **Modifications Implemented:**
+  1. **Interactive TradingView Candlestick Chart:**
+     - Embedded official TradingView dark-mode candlestick chart engine into `web_server.py` with 15-minute interval.
+     - Added quick-switch tabs for all active coins (`BTC`, `ETH`, `SOL`, `DOGE`, `SUI`, `Gold`).
+     - Zero server overhead (runs client-side via CDN).
+  2. **Live Open Positions & Closed History Tables:**
+     - Connected frontend directly to Bybit V5 API (`get_positions` and `get_closed_pnl`).
+     - Shows live mark price, entry price, TP/SL, and floating unrealized PnL.
+  3. **Full-Width Edge-to-Edge Layout:**
+     - Changed layout from static 1150px to 100% full-width view.
+     - Increased chart height to 620px for workstation clarity.
+  4. **Data Export Endpoints:**
+     - Added `/download-journal` (Closed trades with PnL).
+     - Added `/download-executions` (Raw 114+ transaction fills).
+     - Automated dispatch of both CSV files to Telegram.
+
+---
+
+## 📌 [Phase 2] — November 12, 2026 (11:30 AM BST)
+### 🎯 Focus: AI Market Analyst & Trading Universe Expansion
+
+* **Modifications Implemented:**
+  1. **Dual AI Market Analyst (Groq + Gemini):**
+     - Integrated Groq API (`qwen/qwen3.8-27b` / `openai/gpt-oss-20b`) for sub-second macro/technical insight generation.
+     - Configured Google Gemini (`gemini-3.5-flash-lite`) as automated failover.
+     - Integrated insights into automated hourly Telegram reports.
+  2. **Expanded Trading Symbols:**
+     - Expanded universe from 3 symbols to 7 symbols (`BTC`, `ETH`, `SOL`, `SUI`, `1000PEPE`, `DOGE`, `XAU`).
+  3. **Ultra-Lightweight Keep-Alive (`/ping`):**
+     - Created plain-text `/ping` endpoint (4 bytes) to prevent free-tier Render services from idling without exceeding `cron-job.org` payload limits.
+
+---
+
+## 📌 [Phase 1] — November 12, 2026 (02:09 AM – 03:55 AM BST)
+### 🎯 Focus: Initial Architecture, Bybit UTA Demo Connection & Deployment
+
+* **Initial Setup:**
+  - **Starting Capital:** **`$857.74 USDT`** (Bybit Unified Trading Account Demo).
+  - **Execution Engine:** Bybit UTA v5 Linear USDT Perpetual (`pybit`).
+  - **Risk Rules:** 2.0% max capital risk per trade, 5.0x leverage, 1.5x ATR SL, 2.0R TP.
+  - **Infrastructure:** Deployed on Render Web Service and PostgreSQL in Frankfurt, Germany (strictly non-US to prevent Bybit US IP blocks).
+  - **Telegram Bot:** Configured `@bybit_futurestrading_bot` for instant trade alerts and hourly equity reports.
+  - **First Executed Trade:** `ETHUSDT` Buy at `$2,079.39` on Nov 12, 2026, 02:09:10 AM BST.
