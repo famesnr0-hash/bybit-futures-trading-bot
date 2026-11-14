@@ -357,8 +357,8 @@ def index():
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Bybit Autonomous Trading Bot</title>
-        <!-- Lightweight Charts Library -->
-        <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+        <!-- TradingView Advanced Real-Time Chart Widget -->
+        <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
         <style>
             * {{ box-sizing: border-box; }}
             body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #0b0f19; color: #f1f5f9; margin: 0; padding: 14px 16px; }}
@@ -445,34 +445,15 @@ def index():
                     </div>
                 </div>
 
-                <!-- Pro Chart Section -->
+                <!-- Pro TradingView Advanced Real-Time Chart Terminal (Like StockNow) -->
                 <div class="chart-card">
-                    <div class="chart-toolbar">
-                        <div class="symbol-price-display">
-                            <span id="chartSymbolTitle" style="font-size: 17px; font-weight: 800; color: #f8fafc;">BTCUSDT</span>
-                            <span id="chartIntervalBadge" class="interval-badge">15m</span>
-                            <div id="ohlc_legend" class="ohlc-legend">Hover crosshair on candles for OHLC</div>
-                        </div>
-                        <!-- Timeframe Selector Toolbar: [ 15m ] [ 1H ] [ 4H ] -->
-                        <div class="tf-toolbar">
-                            <span style="font-size:11.5px; color:#64748b; font-weight:600; text-transform:uppercase; margin-right:3px;">Interval:</span>
-                            <button class="tf-btn active" onclick="switchInterval('15', this)">15m</button>
-                            <button class="tf-btn" onclick="switchInterval('60', this)">1H</button>
-                            <button class="tf-btn" onclick="switchInterval('240', this)">4H</button>
-                        </div>
+                    <div id="chartOverlayInfo" style="margin-bottom: 12px; padding: 12px 16px; border-radius: 8px; background: #1e293b; font-size: 13.5px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-left: 4px solid #3b82f6;">
+                        <span id="posStatusText">Loading Bybit live position status...</span>
+                        <span style="color:#94a3b8; font-size:12px;">Bybit V5 Linear Perpetual • TradingView Engine</span>
                     </div>
 
-                    <div class="marker-legend-bar">
-                        <span class="legend-tag"><span class="dot" style="background:#38bdf8;"></span> 🔵 Entry Price</span>
-                        <span class="legend-tag"><span class="dot" style="background:#10b981;"></span> 🟢 Take Profit (TP)</span>
-                        <span class="legend-tag"><span class="dot" style="background:#ef4444;"></span> 🔴 Stop Loss (SL)</span>
-                    </div>
-
-                    <div class="chart-wrapper" id="lw_chart_container"></div>
-
-                    <div class="chart-overlay-info" id="chartOverlayInfo">
-                        <span id="posStatusText">Loading chart & active trade markers...</span>
-                        <span style="color:#94a3b8; font-size:12px;">Live Bybit V5 Linear Futures Kline Stream</span>
+                    <div class="chart-wrapper" style="height: 700px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937;">
+                        <div id="tradingview_advanced_chart" style="height: 100%; width: 100%;"></div>
                     </div>
                 </div>
 
@@ -590,206 +571,84 @@ def index():
             var activePositions = {pos_map_json};
             var currentSymbol = "BTCUSDT";
             var currentInterval = "15";
-            var chartInstance = null;
-            var candleSeries = null;
-            var entryLine = null;
-            var tpLine = null;
-            var slLine = null;
 
-            function initChart() {{
-                var container = document.getElementById("lw_chart_container");
-                container.innerHTML = "";
-
-                chartInstance = LightweightCharts.createChart(container, {{
-                    width: container.clientWidth,
-                    height: 600,
-                    layout: {{
-                        background: {{ type: "solid", color: "#111827" }},
-                        textColor: "#94a3b8",
-                    }},
-                    grid: {{
-                        vertLines: {{ color: "rgba(30, 41, 59, 0.4)" }},
-                        horzLines: {{ color: "rgba(30, 41, 59, 0.4)" }},
-                    }},
-                    crosshair: {{
-                        mode: LightweightCharts.CrosshairMode.Normal,
-                    }},
-                    rightPriceScale: {{
-                        borderColor: "#334155",
-                        scaleMargins: {{
-                            top: 0.12,
-                            bottom: 0.12,
-                        }},
-                    }},
-                    timeScale: {{
-                        borderColor: "#334155",
-                        timeVisible: true,
-                        secondsVisible: false,
-                    }},
-                }});
-
-                candleSeries = chartInstance.addCandlestickSeries({{
-                    upColor: "#10b981",
-                    downColor: "#ef4444",
-                    borderVisible: false,
-                    wickUpColor: "#10b981",
-                    wickDownColor: "#ef4444",
-                }});
-
-                // Subscribe to crosshair move for live OHLC legend
-                chartInstance.subscribeCrosshairMove(function(param) {{
-                    var legendEl = document.getElementById("ohlc_legend");
-                    if (!legendEl) return;
-                    if (!param || !param.time || !param.seriesPrices) {{
-                        return;
-                    }}
-                    var price = param.seriesPrices.get(candleSeries);
-                    if (price) {{
-                        var o = Number(price.open).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
-                        var h = Number(price.high).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
-                        var l = Number(price.low).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
-                        var c = Number(price.close).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
-                        var diff = price.close - price.open;
-                        var chg = (((diff) / price.open) * 100).toFixed(2);
-                        var chgColor = diff >= 0 ? '#34d399' : '#f87171';
-                        legendEl.innerHTML = '<b>O:</b> $' + o + ' | <b>H:</b> $' + h + ' | <b>L:</b> $' + l + ' | <b>C:</b> $' + c +
-                            ' | <span style="color:' + chgColor + '; font-weight:700;">' + (diff >= 0 ? '+' : '') + chg + '%</span>';
-                    }}
-                }});
-
-                window.addEventListener("resize", function() {{
-                    if (chartInstance && container) {{
-                        chartInstance.applyOptions({{ width: container.clientWidth }});
-                    }}
-                }});
+            function getTvSymbol(symbol) {{
+                var s = symbol.toUpperCase();
+                if (s === "XAUUSDT") {{
+                    return "BYBIT:XAUUSDT.P";
+                }}
+                return "BYBIT:" + s + ".P";
             }}
 
-            function loadCandlesAndMarkers(symbol, interval) {{
-                interval = interval || currentInterval;
+            function renderTradingViewChart(symbol, interval) {{
+                var tvSym = getTvSymbol(symbol);
+                var container = document.getElementById("tradingview_advanced_chart");
+                container.innerHTML = "";
+
+                new TradingView.widget({{
+                    "autosize": true,
+                    "symbol": tvSym,
+                    "interval": interval,
+                    "timezone": "Etc/UTC",
+                    "theme": "dark",
+                    "style": "1",
+                    "locale": "en",
+                    "toolbar_bg": "#111827",
+                    "enable_publishing": false,
+                    "hide_side_toolbar": false,
+                    "allow_symbol_change": true,
+                    "save_image": false,
+                    "details": true,
+                    "hotlist": false,
+                    "calendar": false,
+                    "studies": [
+                        "STD;MA",
+                        "STD;RSI",
+                        "STD;MACD"
+                    ],
+                    "container_id": "tradingview_advanced_chart"
+                }});
+
+                updatePositionBanner(symbol);
+            }}
+
+            function updatePositionBanner(symbol) {{
                 var infoEl = document.getElementById("posStatusText");
-                infoEl.innerHTML = "Fetching " + symbol + " (" + (interval === "15" ? "15m" : (interval === "60" ? "1H" : "4H")) + ") candles...";
-
-                fetch("/api/kline?symbol=" + symbol + "&interval=" + interval + "&limit=200")
-                    .then(function(res) {{ return res.json(); }})
-                    .then(function(data) {{
-                        if (data.candles && data.candles.length > 0) {{
-                            candleSeries.setData(data.candles);
-
-                            // Remove existing trade marker lines
-                            if (entryLine) {{ candleSeries.removePriceLine(entryLine); entryLine = null; }}
-                            if (tpLine) {{ candleSeries.removePriceLine(tpLine); tpLine = null; }}
-                            if (slLine) {{ candleSeries.removePriceLine(slLine); slLine = null; }}
-
-                            // If there is an active open position for this symbol, draw the markers!
-                            if (activePositions[symbol]) {{
-                                var p = activePositions[symbol];
-                                var side = p.side.toUpperCase();
-                                var isLong = side === "BUY" || side === "LONG";
-                                var pnlColor = p.pnl >= 0 ? "#34d399" : "#f87171";
-
-                                // 1. Entry Price Line (Blue solid)
-                                entryLine = candleSeries.createPriceLine({{
-                                    price: p.entry,
-                                    color: "#38bdf8",
-                                    lineWidth: 2,
-                                    lineStyle: LightweightCharts.LineStyle.Solid,
-                                    axisLabelVisible: true,
-                                    title: "🔵 ENTRY (" + side + "): $" + Number(p.entry).toLocaleString(),
-                                }});
-
-                                // 2. Take Profit Line (Green dashed)
-                                if (p.tp && p.tp > 0) {{
-                                    tpLine = candleSeries.createPriceLine({{
-                                        price: p.tp,
-                                        color: "#10b981",
-                                        lineWidth: 2,
-                                        lineStyle: LightweightCharts.LineStyle.Dashed,
-                                        axisLabelVisible: true,
-                                        title: "🟢 TAKE PROFIT: $" + Number(p.tp).toLocaleString(),
-                                    }});
-                                }}
-
-                                // 3. Stop Loss Line (Red dashed)
-                                if (p.sl && p.sl > 0) {{
-                                    slLine = candleSeries.createPriceLine({{
-                                        price: p.sl,
-                                        color: "#ef4444",
-                                        lineWidth: 2,
-                                        lineStyle: LightweightCharts.LineStyle.Dashed,
-                                        axisLabelVisible: true,
-                                        title: "🔴 STOP LOSS: $" + Number(p.sl).toLocaleString(),
-                                    }});
-                                }}
-
-                                infoEl.innerHTML = "<b style='color:" + (isLong ? "#34d399" : "#f87171") + ";'>[ACTIVE POSITION]</b> " +
-                                    symbol + " (" + side + " " + p.size + ") | " +
-                                    "<b>Entry:</b> $" + Number(p.entry).toLocaleString() + " | " +
-                                    "<b style='color:#34d399;'>TP:</b> $" + Number(p.tp).toLocaleString() + " | " +
-                                    "<b style='color:#f87171;'>SL:</b> $" + Number(p.sl).toLocaleString() + " | " +
-                                    "<b>Floating PnL:</b> <span style='color:" + pnlColor + "; font-weight:700;'>" + (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT</span>";
-                            }} else {{
-                                infoEl.innerHTML = "<b>" + symbol + "</b>: Scanning market 24/7 (No active open position on this symbol)";
-                            }}
-
-                            // Display last 55-60 candles nicely spaced instead of squishing all 200 candles!
-                            var total = data.candles.length;
-                            if (total > 50) {{
-                                chartInstance.timeScale().setVisibleLogicalRange({{
-                                    from: total - 50,
-                                    to: total
-                                }});
-                            }} else {{
-                                chartInstance.timeScale().fitContent();
-                            }}
-                        }} else {{
-                            infoEl.innerHTML = "No candle data returned for " + symbol;
-                        }}
-                    }})
-                    .catch(function(err) {{
-                        infoEl.innerHTML = "Error loading candles: " + err;
-                    }});
+                if (!infoEl) return;
+                if (activePositions[symbol]) {{
+                    var p = activePositions[symbol];
+                    var side = p.side.toUpperCase();
+                    var isLong = side === "BUY" || side === "LONG";
+                    var pnlColor = p.pnl >= 0 ? "#34d399" : "#f87171";
+                    infoEl.innerHTML = "<b style='color:" + (isLong ? "#34d399" : "#f87171") + ";'>[ACTIVE POSITION RUNNING]</b> " +
+                        symbol + " (" + side + " " + p.size + ") | " +
+                        "<b>Entry:</b> $" + Number(p.entry).toLocaleString() + " | " +
+                        "<b style='color:#34d399;'>TP:</b> $" + Number(p.tp).toLocaleString() + " | " +
+                        "<b style='color:#f87171;'>SL:</b> $" + Number(p.sl).toLocaleString() + " | " +
+                        "<b>Unrealized PnL:</b> <span style='color:" + pnlColor + "; font-weight:700;'>" + (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT</span>";
+                }} else {{
+                    infoEl.innerHTML = "<b>" + symbol + "</b>: Scanning market 24/7 (No active open position on this symbol)";
+                }}
             }}
 
             function switchSymbol(symbol, btnEl) {{
                 currentSymbol = symbol;
-                var titleEl = document.getElementById("chartSymbolTitle");
-                if (titleEl) titleEl.innerText = symbol;
-
                 var buttons = document.querySelectorAll("#symbolTabs .tab-btn");
                 buttons.forEach(function(b) {{ b.classList.remove("active"); }});
                 if (btnEl) {{
                     btnEl.classList.add("active");
                 }} else {{
-                    // Sync with tabs if clicked from watchlist
                     buttons.forEach(function(b) {{
                         if (b.innerText.indexOf(symbol) !== -1 || (symbol === "XAUUSDT" && b.innerText.indexOf("Gold") !== -1)) {{
                             b.classList.add("active");
                         }}
                     }});
                 }}
-                loadCandlesAndMarkers(symbol, currentInterval);
-            }}
-
-            function switchInterval(interval, btnEl) {{
-                currentInterval = interval;
-                var buttons = document.querySelectorAll(".tf-toolbar .tf-btn");
-                buttons.forEach(function(b) {{ b.classList.remove("active"); }});
-                if (btnEl) btnEl.classList.add("active");
-
-                var badge = document.getElementById("chartIntervalBadge");
-                if (badge) {{
-                    badge.innerText = interval === "15" ? "15m" : (interval === "60" ? "1H" : "4H");
-                }}
-                loadCandlesAndMarkers(currentSymbol, currentInterval);
+                renderTradingViewChart(symbol, currentInterval);
             }}
 
             document.addEventListener("DOMContentLoaded", function() {{
-                initChart();
-                loadCandlesAndMarkers("BTCUSDT", "15");
-                // Auto-refresh active candles and markers every 15 seconds
-                setInterval(function() {{
-                    loadCandlesAndMarkers(currentSymbol, currentInterval);
-                }}, 15000);
+                renderTradingViewChart("BTCUSDT", "15");
             }});
         </script>
     </body>
