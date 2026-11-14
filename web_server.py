@@ -46,7 +46,10 @@ def get_broker():
         return None
 
     try:
-        from trader.broker import BybitBroker
+        broker_dir = os.path.join(REPO_ROOT, "trader-broker")
+        if broker_dir not in sys.path:
+            sys.path.insert(0, broker_dir)
+        from ticket import BybitBroker
         _broker_instance = BybitBroker(
             api_key=api_key,
             api_secret=api_secret,
@@ -74,12 +77,17 @@ def get_dashboard_data():
 
     try:
         balance_info = broker.get_wallet_balance()
-        equity = balance_info.get("equity", 0.0)
-        wallet = balance_info.get("wallet_balance", 0.0)
-        upnl = balance_info.get("unrealised_pnl", 0.0)
+        equity = float(balance_info.get("totalEquity", balance_info.get("equity", 0.0)))
+        wallet = float(balance_info.get("walletBalance", balance_info.get("wallet", 0.0)))
+        upnl = float(balance_info.get("unrealisedPnl", balance_info.get("upnl", 0.0)))
 
-        positions = broker.get_all_open_positions()
-        closed_trades = broker.get_closed_pnl(limit=50)
+        positions = broker.get_positions()
+        closed_trades = []
+        try:
+            resp = broker.session.get_closed_pnl(category="linear", limit=50)
+            closed_trades = resp.get("result", {}).get("list", [])
+        except Exception as ce:
+            print(f"Error fetching closed trades: {ce}", file=sys.stderr)
 
         return {
             "equity": equity,
@@ -458,7 +466,6 @@ def index():
                         <span class="legend-tag"><span class="dot" style="background:#38bdf8;"></span> 🔵 Entry Price</span>
                         <span class="legend-tag"><span class="dot" style="background:#10b981;"></span> 🟢 Take Profit (TP)</span>
                         <span class="legend-tag"><span class="dot" style="background:#ef4444;"></span> 🔴 Stop Loss (SL)</span>
-                        <span class="legend-tag"><span class="dot" style="background:rgba(16, 185, 129, 0.4);"></span> 📊 Volume Histogram</span>
                     </div>
 
                     <div class="chart-wrapper" id="lw_chart_container"></div>
@@ -585,7 +592,6 @@ def index():
             var currentInterval = "15";
             var chartInstance = null;
             var candleSeries = null;
-            var volumeSeries = null;
             var entryLine = null;
             var tpLine = null;
             var slLine = null;
@@ -611,8 +617,8 @@ def index():
                     rightPriceScale: {{
                         borderColor: "#334155",
                         scaleMargins: {{
-                            top: 0.08,
-                            bottom: 0.22,
+                            top: 0.12,
+                            bottom: 0.12,
                         }},
                     }},
                     timeScale: {{
@@ -628,15 +634,6 @@ def index():
                     borderVisible: false,
                     wickUpColor: "#10b981",
                     wickDownColor: "#ef4444",
-                }});
-
-                volumeSeries = chartInstance.addHistogramSeries({{
-                    priceFormat: {{ type: "volume" }},
-                    priceScaleId: "",
-                    scaleMargins: {{
-                        top: 0.82,
-                        bottom: 0,
-                    }},
                 }});
 
                 // Subscribe to crosshair move for live OHLC legend
@@ -677,15 +674,6 @@ def index():
                     .then(function(data) {{
                         if (data.candles && data.candles.length > 0) {{
                             candleSeries.setData(data.candles);
-
-                            var volumeData = data.candles.map(function(c) {{
-                                return {{
-                                    time: c.time,
-                                    value: c.volume,
-                                    color: c.close >= c.open ? "rgba(16, 185, 129, 0.4)" : "rgba(239, 68, 68, 0.4)"
-                                }};
-                            }});
-                            volumeSeries.setData(volumeData);
 
                             // Remove existing trade marker lines
                             if (entryLine) {{ candleSeries.removePriceLine(entryLine); entryLine = null; }}
