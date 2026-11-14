@@ -434,17 +434,46 @@ def index():
             .tab-btn.active {{ background: #2563eb; color: #ffffff; border-color: #3b82f6; }}
 
             /* Master Layout Container */
-            .layout-container {{ display: flex; gap: 14px; width: 100%; align-items: stretch; transition: all 0.25s ease; }}
-            .main-column {{ flex: 1; min-width: 0; display: flex; flex-direction: column; transition: all 0.25s ease; }}
+            .layout-container {{ display: flex; width: 100%; }}
+            .main-column {{ width: 100%; flex: 1; min-width: 0; }}
             
-            /* StockNow Style Collapsible Sidebar */
-            .sidebar-wrapper {{ width: 370px; min-width: 370px; display: flex; background: #111827; border: 1px solid #1e293b; border-radius: 10px; overflow: hidden; height: calc(100vh - 120px); min-height: 720px; transition: all 0.25s ease; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }}
-            
-            /* Sidebar Hide Mode */
-            .layout-container.sidebar-hidden .sidebar-wrapper {{ display: none !important; }}
-            .layout-container.sidebar-hidden .main-column {{ width: 100% !important; }}
+            /* Slide-over Drawer (Option 2: 100% Clean Full Screen Chart) */
+            .sidebar-drawer {{
+                position: fixed;
+                top: 0;
+                right: -430px;
+                width: 400px;
+                max-width: 92vw;
+                height: 100vh;
+                background: #111827;
+                border-left: 1px solid #1e293b;
+                z-index: 10000;
+                display: flex;
+                transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+                box-shadow: -8px 0 28px rgba(0,0,0,0.7);
+            }}
+            .sidebar-drawer.open {{
+                right: 0 !important;
+            }}
+            .drawer-backdrop {{
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100vw;
+                height: 100vh;
+                background: rgba(0,0,0,0.55);
+                backdrop-filter: blur(2px);
+                z-index: 9999;
+                display: none;
+                opacity: 0;
+                transition: opacity 0.25s ease;
+            }}
+            .drawer-backdrop.active {{
+                display: block !important;
+                opacity: 1 !important;
+            }}
 
-            /* Left Content of Sidebar */
+            /* Left Content of Sidebar Drawer */
             .sidebar-content {{ flex: 1; min-width: 0; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }}
             
             /* Vertical Icon Dock (Rightmost Strip like StockNow) */
@@ -503,11 +532,14 @@ def index():
                 <button class="tab-btn" onclick="switchSymbol('XAUUSDT', this)">🥇 XAU (Gold)</button>
             </div>
 
-            <!-- Sidebar Hide/Unhide Toggle Button -->
+            <!-- Sidebar Drawer Open Button -->
             <div>
-                <button id="sidebarToggleBtn" class="btn btn-toggle" onclick="toggleSidebar()">◨ Hide Sidebar</button>
+                <button id="drawerToggleBtn" class="btn" onclick="openDrawer()" style="background:#2563eb; color:white; font-weight:700; padding:8px 16px; border-radius:6px; box-shadow:0 0 12px rgba(37,99,235,0.4);">💼 Account & Stats</button>
             </div>
         </div>
+
+        <!-- Backdrop for Slide-over Drawer -->
+        <div id="drawerBackdrop" class="drawer-backdrop" onclick="closeDrawer()"></div>
 
         <div class="layout-container" id="layoutContainer">
             <!-- LEFT MAIN COLUMN: Full Width Chart & Open Positions -->
@@ -520,7 +552,7 @@ def index():
 
                 <!-- Full Width Pro TradingView Chart Frame -->
                 <div class="panel-card" style="padding: 0; overflow: hidden; border-radius: 8px; margin-bottom: 16px;">
-                    <div id="tradingview_advanced_chart" style="height: 700px; width: 100%;"></div>
+                    <div id="tradingview_advanced_chart" style="height: 720px; width: 100%;"></div>
                 </div>
 
                 <!-- Live Open Positions Table -->
@@ -546,11 +578,17 @@ def index():
                     </tbody>
                 </table>
             </div>
+        </div>
 
-            <!-- RIGHT COLLAPSIBLE SIDEBAR: 6 Dedicated Tabs + Vertical Icon Dock -->
-            <div class="sidebar-wrapper" id="sidebarWrapper">
-                <!-- Content Pane of the Active Tab -->
-                <div class="sidebar-content" id="sidebarContent">
+        <!-- RIGHT SLIDE-OVER DRAWER: 6 Dedicated Tabs + Vertical Icon Dock -->
+        <div class="sidebar-drawer" id="sidebarDrawer">
+            <!-- Content Pane of the Active Tab -->
+            <div class="sidebar-content" id="sidebarContent">
+                <!-- Drawer Header with Close Button -->
+                <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:8px; border-bottom:1px solid #1e293b;">
+                    <span style="font-weight:800; font-size:14px; color:#f8fafc;">📊 Bot Control & Stats</span>
+                    <button onclick="closeDrawer()" style="background:#1e293b; border:1px solid #334155; color:#94a3b8; font-size:13px; font-weight:700; padding:4px 10px; border-radius:4px; cursor:pointer;">✕ Close</button>
+                </div>
                     
                     <!-- TAB 1: PORTFOLIO (Today vs All-Time Separated) -->
                     <div id="tab_pane_portfolio" class="tab-pane">
@@ -767,7 +805,7 @@ def index():
                     "hide_side_toolbar": false,
                     "allow_symbol_change": true,
                     "save_image": false,
-                    "details": true,
+                    "details": false,
                     "hotlist": false,
                     "calendar": false,
                     "studies": [
@@ -870,19 +908,24 @@ def index():
                 }}
             }}
 
-            /* Sidebar Hide / Unhide Toggle */
-            function toggleSidebar() {{
-                var container = document.getElementById("layoutContainer");
-                var btn = document.getElementById("sidebarToggleBtn");
-                container.classList.toggle("sidebar-hidden");
-                if (container.classList.contains("sidebar-hidden")) {{
-                    btn.innerHTML = "◧ Show Sidebar";
-                    btn.classList.add("btn-outline");
-                }} else {{
-                    btn.innerHTML = "◨ Hide Sidebar";
-                    btn.classList.remove("btn-outline");
-                }}
+            /* Slide-over Drawer Controls */
+            function openDrawer() {{
+                var drawer = document.getElementById("sidebarDrawer");
+                var backdrop = document.getElementById("drawerBackdrop");
+                if (drawer) drawer.classList.add("open");
+                if (backdrop) backdrop.classList.add("active");
             }}
+
+            function closeDrawer() {{
+                var drawer = document.getElementById("sidebarDrawer");
+                var backdrop = document.getElementById("drawerBackdrop");
+                if (drawer) drawer.classList.remove("open");
+                if (backdrop) backdrop.classList.remove("active");
+            }}
+
+            document.addEventListener("keydown", function(e) {{
+                if (e.key === "Escape") closeDrawer();
+            }});
 
             document.addEventListener("DOMContentLoaded", function() {{
                 renderTradingViewChart("BTCUSDT", "15");

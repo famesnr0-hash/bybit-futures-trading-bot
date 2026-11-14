@@ -4,6 +4,25 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 8] — November 15, 2026 (00:52 AM BST)
+### 🎯 Focus: Option 2 Slide-over Drawer & Fullscreen Zero-Clutter TradingView Terminal
+
+* **Problem Solved:**
+  - The side-by-side placement of TradingView's internal details panel and our custom sidebar was causing visual cramming and eye fatigue ("chokhe bajtase").
+  - Needed a 100% clean full-width chart without losing any of the 6 planned sidebar tabs.
+* **Modifications Implemented:**
+  1. **Disabled TradingView Internal Details Panel (`"details": false`):**
+     - Removed the duplicate black internal panel inside TradingView.
+     - Chart now spans 100% edge-to-edge with drawing tools and indicators.
+  2. **Modern Slide-over Drawer Overlay (`.sidebar-drawer`):**
+     - Transformed sidebar into a floating slide-over drawer triggered by the top `[ 💼 Account & Stats ]` button.
+     - Slides in smoothly from the right with backdrop blur; closes via `✕ Close`, Esc key, or clicking outside.
+     - Preserves all 6 dedicated tabs: Portfolio (Today vs Total), Active Trade, Watchlist, Engine, BTC+Gold Stats, and Trading Journal.
+  3. **Zero Distortion / Full-Width Chart:**
+     - The chart is permanently expansive and unobstructed.
+
+---
+
 ## 📌 [Phase 7] — November 14, 2026 (11:50 PM BST)
 ### 🎯 Focus: 6-Tab StockNow Dock, Today vs Total Portfolio Split & Hide/Unhide Fullscreen Chart
 
