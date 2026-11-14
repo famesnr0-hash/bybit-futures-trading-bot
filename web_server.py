@@ -242,7 +242,9 @@ def index():
     win_rate = (wins / total_closed * 100) if total_closed else 0.0
     total_realized_pnl = sum(float(t.get("closedPnl", 0)) for t in closed_trades)
 
-    upnl_color = "#10b981" if upnl >= 0 else "#ef4444"
+    starting_cap = float(os.getenv("STARTING_CAPITAL", "1000.0"))
+    net_gain = equity - starting_cap
+    roi_pct = (net_gain / starting_cap * 100) if starting_cap else 0.0
     realized_color = "#10b981" if total_realized_pnl >= 0 else "#ef4444"
 
     # Positions mapping for JavaScript chart overlay & markers
@@ -384,7 +386,7 @@ def index():
                 <div class="card">
                     <div class="card-title">Total Equity</div>
                     <div class="card-value">${equity:,.2f}</div>
-                    <div class="card-sub">Starting: $857.74 | ROI: {((equity - 857.74)/857.74*100):+.1f}%</div>
+                    <div class="card-sub">Base: ${starting_cap:,.2f} | Net: {net_gain:+,.2f} ({roi_pct:+.1f}%)</div>
                 </div>
                 <div class="card">
                     <div class="card-title">Open Floating PnL</div>
