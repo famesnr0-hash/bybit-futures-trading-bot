@@ -2,9 +2,11 @@
 """FastAPI Web Server for Render Keep-Alive, Public Kline Proxy & Live Dashboard.
 
 Provides:
-- Full-Page Official TradingView Advanced Real-Time Terminal (StockNow parity)
-- Collapsible Sidebar with Hide/Unhide toggle
-- 6 Dedicated Tabs in a StockNow-style vertical icon dock:
+- Pro Lightweight Charts Engine with Live On-Chart Trade Markers (🔵 Entry, 🟢 TP, 🔴 SL)
+- Technical Indicators: 20-period EMA Overlay & 14-period RSI Sub-Pane (30/70 bands)
+- Timeframe Switcher ([ 15m ] [ 1H ] [ 4H ]) & Live Crosshair OHLC Legend
+- 100% Full-Width Chart Layout with Slide-Over Drawer ([ 💼 Account & Stats ])
+- 6 Dedicated Tabs in StockNow-style vertical icon dock:
   1. 💼 Portfolio (Today vs All-Time separated calculation)
   2. 📊 Active Trade (Live Entry, TP, SL, Mark & Unrealized PnL)
   3. 🏢 Watchlist (All 6 symbols with 24h live Bybit tickers)
@@ -152,6 +154,31 @@ def healthz():
     return {"status": "ok"}
 
 
+@app.get("/api/kline")
+def get_kline(symbol: str = "BTCUSDT", interval: str = "15", limit: int = 200):
+    """Fetches public Bybit linear klines and formats for Lightweight Charts."""
+    clean_sym = symbol.strip().upper()
+    url = f"https://api.bybit.com/v5/market/kline?category=linear&symbol={clean_sym}&interval={interval}&limit={limit}"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=8) as res:
+            d = json.loads(res.read().decode())
+            klines = d.get("result", {}).get("list", [])
+            formatted = []
+            for k in reversed(klines):
+                formatted.append({
+                    "time": int(k[0]) // 1000,
+                    "open": float(k[1]),
+                    "high": float(k[2]),
+                    "low": float(k[3]),
+                    "close": float(k[4]),
+                    "volume": float(k[5])
+                })
+            return JSONResponse(content={"symbol": clean_sym, "interval": interval, "candles": formatted})
+    except Exception as e:
+        return JSONResponse(content={"symbol": clean_sym, "candles": [], "error": str(e)}, status_code=500)
+
+
 @app.get("/download-executions")
 def download_executions():
     """Direct one-click download of all execution fills from Bybit Demo."""
@@ -248,7 +275,7 @@ def download_journal():
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 @app.get("/journal", response_class=HTMLResponse)
 def index():
-    """Full-Page TradingView Terminal with 6-Tab Collapsible StockNow-Style Sidebar."""
+    """Full-Page Pro Chart with Live On-Chart Trade Markers (Entry/TP/SL) & Slide-Over 6-Tab Drawer."""
     data = get_dashboard_data()
     equity = data.get("equity", 0.0)
     wallet = data.get("wallet", 0.0)
@@ -390,7 +417,10 @@ def index():
     btc_low = float(btc_t.get("lowPrice24h", 0))
     btc_open = float(btc_t.get("prevPrice24h", 0))
     btc_vol = float(btc_t.get("volume24h", 0))
-    btc_turnover = float(btc_t.get("turnover24h", 0)) / 1_000_000_000.0  # In Billions
+    btc_turnover = float(btc_t.get("turnover24h", 0)) / 1_000_000_000.0
+    btc_diff = btc_last - btc_open
+    btc_span = (btc_high - btc_low) if (btc_high - btc_low) > 0 else 1.0
+    btc_day_pct = max(0.0, min(100.0, ((btc_last - btc_low) / btc_span) * 100.0))
 
     xau_t = tickers.get("XAUUSDT", {})
     xau_last = float(xau_t.get("lastPrice", 3850.0))
@@ -399,7 +429,10 @@ def index():
     xau_low = float(xau_t.get("lowPrice24h", 0))
     xau_open = float(xau_t.get("prevPrice24h", 0))
     xau_vol = float(xau_t.get("volume24h", 0))
-    xau_turnover = float(xau_t.get("turnover24h", 0)) / 1_000_000.0  # In Millions
+    xau_turnover = float(xau_t.get("turnover24h", 0)) / 1_000_000.0
+    xau_diff = xau_last - xau_open
+    xau_span = (xau_high - xau_low) if (xau_high - xau_low) > 0 else 1.0
+    xau_day_pct = max(0.0, min(100.0, ((xau_last - xau_low) / xau_span) * 100.0))
 
     html = f"""
     <!DOCTYPE html>
@@ -408,8 +441,8 @@ def index():
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Bybit Autonomous Trading Bot</title>
-        <!-- TradingView Advanced Real-Time Chart Widget -->
-        <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+        <!-- Official Lightweight Charts Engine -->
+        <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
         <style>
             * {{ box-sizing: border-box; }}
             body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #0b0f19; color: #f1f5f9; margin: 0; padding: 12px 14px; overflow-x: hidden; }}
@@ -424,8 +457,6 @@ def index():
             .btn:hover {{ background: #1d4ed8; }}
             .btn-outline {{ background: #1e293b; border: 1px solid #334155; color: #60a5fa; }}
             .btn-outline:hover {{ background: #334155; color: #ffffff; }}
-            .btn-toggle {{ background: #1e293b; border: 1px solid #3b82f6; color: #60a5fa; font-weight: 700; }}
-            .btn-toggle:hover {{ background: #2563eb; color: #ffffff; }}
             
             /* Symbol Switcher Tabs */
             .symbol-tabs {{ display: flex; gap: 5px; flex-wrap: wrap; }}
@@ -437,7 +468,7 @@ def index():
             .layout-container {{ display: flex; width: 100%; }}
             .main-column {{ width: 100%; flex: 1; min-width: 0; }}
             
-            /* Slide-over Drawer (Option 2: 100% Clean Full Screen Chart) */
+            /* Slide-over Drawer */
             .sidebar-drawer {{
                 position: fixed;
                 top: 0;
@@ -473,16 +504,33 @@ def index():
                 opacity: 1 !important;
             }}
 
-            /* Left Content of Sidebar Drawer */
+            /* Content & Dock of Drawer */
             .sidebar-content {{ flex: 1; min-width: 0; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }}
-            
-            /* Vertical Icon Dock (Rightmost Strip like StockNow) */
             .icon-dock {{ width: 48px; min-width: 48px; background: #0f172a; border-left: 1px solid #1e293b; display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 8px; }}
             .dock-btn {{ width: 38px; height: 38px; border-radius: 8px; background: transparent; border: none; color: #64748b; font-size: 18px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.15s; position: relative; }}
             .dock-btn:hover {{ background: #1e293b; color: #f8fafc; }}
             .dock-btn.active {{ background: #2563eb; color: #ffffff; box-shadow: 0 0 10px rgba(37,99,235,0.5); }}
             .dock-btn .tooltip {{ display: none; position: absolute; right: 54px; background: #020617; border: 1px solid #334155; color: #f8fafc; font-size: 11px; padding: 4px 8px; border-radius: 4px; white-space: nowrap; z-index: 100; font-weight: 600; }}
             .dock-btn:hover .tooltip {{ display: block; }}
+
+            /* Chart Card & Pro Controls */
+            .chart-card {{ background: #111827; border: 1px solid #1e293b; border-radius: 10px; padding: 12px; margin-bottom: 16px; width: 100%; }}
+            .chart-toolbar {{ display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; border-bottom: 1px solid #1e293b; padding-bottom: 8px; }}
+            .symbol-price-display {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }}
+            .interval-badge {{ background: #3b82f6; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; }}
+            .ohlc-legend {{ font-size: 12px; color: #94a3b8; font-family: monospace; }}
+            
+            /* Timeframe Buttons */
+            .tf-toolbar {{ display: flex; align-items: center; gap: 5px; }}
+            .tf-btn {{ background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 4px 10px; border-radius: 4px; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all 0.15s; }}
+            .tf-btn:hover {{ background: #334155; color: #f8fafc; }}
+            .tf-btn.active {{ background: #2563eb; color: #ffffff; border-color: #3b82f6; }}
+            
+            /* Marker Legend Tags */
+            .marker-legend-bar {{ display: flex; gap: 12px; font-size: 11.5px; color: #94a3b8; margin-bottom: 6px; flex-wrap: wrap; align-items: center; }}
+            .legend-tag {{ display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }}
+            .dot {{ width: 8px; height: 8px; border-radius: 50%; display: inline-block; }}
+            .chart-wrapper {{ height: 700px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937; position: relative; }}
 
             /* Cards & Panels */
             .panel-card {{ background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 12px; }}
@@ -532,9 +580,9 @@ def index():
                 <button class="tab-btn" onclick="switchSymbol('XAUUSDT', this)">🥇 XAU (Gold)</button>
             </div>
 
-            <!-- Sidebar Drawer Open Button -->
+            <!-- Sidebar Drawer Toggle Button (Hide/Show) -->
             <div>
-                <button id="drawerToggleBtn" class="btn" onclick="openDrawer()" style="background:#2563eb; color:white; font-weight:700; padding:8px 16px; border-radius:6px; box-shadow:0 0 12px rgba(37,99,235,0.4);">💼 Account & Stats</button>
+                <button id="drawerToggleBtn" class="btn btn-outline" onclick="toggleDrawer()" style="font-weight:700; padding:6px 14px; border-radius:6px; cursor:pointer;">◨ Show Sidebar</button>
             </div>
         </div>
 
@@ -547,12 +595,36 @@ def index():
                 <!-- Active Position Banner above Chart -->
                 <div id="chartOverlayInfo" style="margin-bottom: 10px; padding: 10px 14px; border-radius: 8px; background: #111827; font-size: 13px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-left: 4px solid #3b82f6; border: 1px solid #1e293b;">
                     <span id="posStatusText">Loading Bybit live position status...</span>
-                    <span style="color:#94a3b8; font-size:11.5px;">Bybit V5 Linear Perpetual • Official TradingView Engine</span>
+                    <span style="color:#94a3b8; font-size:11.5px;">Live On-Chart Trade Markers (Entry/TP/SL) • Pro Canvas Engine</span>
                 </div>
 
-                <!-- Full Width Pro TradingView Chart Frame -->
-                <div class="panel-card" style="padding: 0; overflow: hidden; border-radius: 8px; margin-bottom: 16px;">
-                    <div id="tradingview_advanced_chart" style="height: 720px; width: 100%;"></div>
+                <!-- Pro Chart Section with Trade Markers & Indicators -->
+                <div class="chart-card">
+                    <div class="chart-toolbar">
+                        <div class="symbol-price-display">
+                            <span id="chartSymbolTitle" style="font-size: 17px; font-weight: 800; color: #f8fafc;">BTCUSDT</span>
+                            <span id="chartIntervalBadge" class="interval-badge">15m</span>
+                            <div id="ohlc_legend" class="ohlc-legend">Hover crosshair on candles for OHLC</div>
+                        </div>
+                        
+                        <!-- Timeframe Selector Toolbar: [ 15m ] [ 1H ] [ 4H ] -->
+                        <div class="tf-toolbar">
+                            <span style="font-size:11.5px; color:#64748b; font-weight:600; text-transform:uppercase; margin-right:3px;">Interval:</span>
+                            <button class="tf-btn active" onclick="switchInterval('15', this)">15m</button>
+                            <button class="tf-btn" onclick="switchInterval('60', this)">1H</button>
+                            <button class="tf-btn" onclick="switchInterval('240', this)">4H</button>
+                        </div>
+                    </div>
+
+                    <div class="marker-legend-bar">
+                        <span class="legend-tag"><span class="dot" style="background:#38bdf8;"></span> 🔵 Entry Price Line</span>
+                        <span class="legend-tag"><span class="dot" style="background:#10b981;"></span> 🟢 Take Profit (TP)</span>
+                        <span class="legend-tag"><span class="dot" style="background:#ef4444;"></span> 🔴 Stop Loss (SL)</span>
+                        <span class="legend-tag"><span class="dot" style="background:#0284c7;"></span> 🔷 EMA (20)</span>
+                        <span class="legend-tag"><span class="dot" style="background:#a855f7;"></span> 🟣 RSI (14) Sub-Pane</span>
+                    </div>
+
+                    <div class="chart-wrapper" id="lw_chart_container"></div>
                 </div>
 
                 <!-- Live Open Positions Table -->
@@ -589,184 +661,211 @@ def index():
                     <span style="font-weight:800; font-size:14px; color:#f8fafc;">📊 Bot Control & Stats</span>
                     <button onclick="closeDrawer()" style="background:#1e293b; border:1px solid #334155; color:#94a3b8; font-size:13px; font-weight:700; padding:4px 10px; border-radius:4px; cursor:pointer;">✕ Close</button>
                 </div>
+                
+                <!-- TAB 1: PORTFOLIO (Today vs All-Time Separated) -->
+                <div id="tab_pane_portfolio" class="tab-pane">
+                    <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">💼 Portfolio & Capital</div>
                     
-                    <!-- TAB 1: PORTFOLIO (Today vs All-Time Separated) -->
-                    <div id="tab_pane_portfolio" class="tab-pane">
-                        <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">💼 Portfolio & Capital</div>
-                        
-                        <!-- Segmented Switch: Today vs All-Time -->
-                        <div class="segmented-control">
-                            <button id="btn_today_view" class="segment-btn active" onclick="switchPortfolioView('today')">📅 Today (24H)</button>
-                            <button id="btn_total_view" class="segment-btn" onclick="switchPortfolioView('total')">🌐 All-Time (Total)</button>
-                        </div>
-
-                        <!-- TODAY VIEW CARD -->
-                        <div id="card_today_metrics" class="panel-card">
-                            <div class="card-title">Today's Realized Session</div>
-                            <div class="card-value" style="color: {today_pnl_color};">{today_realized_pnl:+,.2f} USDT</div>
-                            <div class="card-sub" style="font-weight:700; color:{today_pnl_color};">Today's Return: {today_roi_pct:+.2f}%</div>
-                            <div class="card-sub">Trades Closed Today: {today_total} ({today_wins}W / {today_total - today_wins}L)</div>
-                            <div class="card-sub" style="color:#38bdf8;">Today's Win Rate: {today_win_rate:.1f}%</div>
-                        </div>
-
-                        <!-- ALL-TIME VIEW CARD -->
-                        <div id="card_total_metrics" class="panel-card" style="display:none;">
-                            <div class="card-title">All-Time Total Equity</div>
-                            <div class="card-value">${equity:,.2f}</div>
-                            <div class="card-sub" style="color: {net_gain_color}; font-weight:700; font-size:12px;">Net Profit: {total_net_gain:+,.2f} USDT ({total_roi_pct:+.2f}%)</div>
-                            <div class="card-sub">Base Capital Deposit: ${starting_cap:,.2f} USDT</div>
-                            <div class="card-sub" style="color:#38bdf8; margin-top:3px;">All-Time Win Rate: {all_time_win_rate:.1f}% ({all_time_wins}W / {all_time_total - all_time_wins}L)</div>
-                        </div>
-
-                        <!-- Floating Open Profit (Always Visible) -->
-                        <div class="panel-card">
-                            <div class="card-title">Open Floating PnL</div>
-                            <div class="card-value" style="color: {upnl_color};">{upnl:+,.2f} USDT</div>
-                            <div class="card-sub">{len(positions)} Active Position(s) Currently Running</div>
-                        </div>
-
-                        <!-- Action Buttons -->
-                        <div style="display:flex; flex-direction:column; gap:6px; margin-top:4px;">
-                            <button onclick="window.location.reload();" class="btn btn-outline" style="width:100%;">🔄 Refresh Live Data</button>
-                            <a href="/download-journal" class="btn" style="width:100%;">📥 Closed Trades (CSV)</a>
-                            <a href="/download-executions" class="btn btn-outline" style="width:100%;">📜 All Fills (CSV)</a>
-                        </div>
+                    <!-- Segmented Switch: Today vs All-Time -->
+                    <div class="segmented-control">
+                        <button id="btn_today_view" class="segment-btn active" onclick="switchPortfolioView('today')">📅 Today (24H)</button>
+                        <button id="btn_total_view" class="segment-btn" onclick="switchPortfolioView('total')">🌐 All-Time (Total)</button>
                     </div>
 
-                    <!-- TAB 2: ACTIVE TRADE STATS -->
-                    <div id="tab_pane_active" class="tab-pane" style="display:none;">
-                        <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">📊 Selected Coin Details</div>
-                        <div class="panel-card">
-                            <div class="card-title">Current Asset</div>
-                            <div class="card-value" id="active_tab_sym">BTCUSDT</div>
-                            <div id="active_tab_pos_details" style="margin-top:8px; font-size:12px; color:#94a3b8; line-height:1.6;">
-                                Loading trade details...
-                            </div>
-                        </div>
+                    <!-- TODAY VIEW CARD -->
+                    <div id="card_today_metrics" class="panel-card">
+                        <div class="card-title">Today's Realized Session</div>
+                        <div class="card-value" style="color: {today_pnl_color};">{today_realized_pnl:+,.2f} USDT</div>
+                        <div class="card-sub" style="font-weight:700; color:{today_pnl_color};">Today's Return: {today_roi_pct:+.2f}%</div>
+                        <div class="card-sub">Trades Closed Today: {today_total} ({today_wins}W / {today_total - today_wins}L)</div>
+                        <div class="card-sub" style="color:#38bdf8;">Today's Win Rate: {today_win_rate:.1f}%</div>
                     </div>
 
-                    <!-- TAB 3: WATCHLIST -->
-                    <div id="tab_pane_watchlist" class="tab-pane" style="display:none;">
-                        <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">🏢 Active Watchlist</div>
-                        <div style="font-size:11px; color:#94a3b8; margin-bottom:8px;">Click any coin to switch chart immediately:</div>
-                        {watchlist_rows_html}
+                    <!-- ALL-TIME VIEW CARD -->
+                    <div id="card_total_metrics" class="panel-card" style="display:none;">
+                        <div class="card-title">All-Time Total Equity</div>
+                        <div class="card-value">${equity:,.2f}</div>
+                        <div class="card-sub" style="color: {net_gain_color}; font-weight:700; font-size:12px;">Net Profit: {total_net_gain:+,.2f} USDT ({total_roi_pct:+.2f}%)</div>
+                        <div class="card-sub">Base Capital Deposit: ${starting_cap:,.2f} USDT</div>
+                        <div class="card-sub" style="color:#38bdf8; margin-top:3px;">All-Time Win Rate: {all_time_win_rate:.1f}% ({all_time_wins}W / {all_time_total - all_time_wins}L)</div>
                     </div>
 
-                    <!-- TAB 4: BOT ENGINE & SAFETY -->
-                    <div id="tab_pane_engine" class="tab-pane" style="display:none;">
-                        <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">⚙️ Engine & Safety Guard</div>
-                        <div class="panel-card" style="line-height:1.7; font-size:12px;">
-                            <div><b>Status:</b> <span style="color:#10b981;">● Active (24/7 Scanning)</span></div>
-                            <div><b>Mode:</b> Bybit UTA Demo</div>
-                            <div><b>ATR Multiplier:</b> <span style="color:#38bdf8; font-weight:700;">2.2x (Anti-Wick)</span></div>
-                            <div><b>Selection:</b> <span style="color:#a78bfa; font-weight:700;">Best 3 Ranked (Gold Parity)</span></div>
-                            <div><b>Max Positions:</b> 3 Concurrent Slots</div>
-                            <div><b>Daily Drawdown Circuit:</b> 5.0% Max Loss</div>
-                            <div><b>Uptime:</b> Since Nov 12 (~52 Hours)</div>
-                            <div><b>Cloud Engine:</b> Frankfurt, Germany</div>
-                        </div>
+                    <!-- Floating Open Profit (Always Visible) -->
+                    <div class="panel-card">
+                        <div class="card-title">Open Floating PnL</div>
+                        <div class="card-value" style="color: {upnl_color};">{upnl:+,.2f} USDT</div>
+                        <div class="card-sub">{len(positions)} Active Position(s) Currently Running</div>
                     </div>
 
-                    <!-- TAB 5: BTC & GOLD DUAL STATS (StockNow Style) -->
-                    <div id="tab_pane_stats" class="tab-pane" style="display:none;">
-                        <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">🪙 Market Depth & Stats</div>
-                        
-                        <!-- 1. BTCUSDT STATS BOX -->
-                        <div class="panel-card" style="margin-bottom:10px;">
-                            <div style="display:flex; justify-content:space-between; align-items:center;">
-                                <div>
-                                    <span style="font-size:14px; font-weight:800; color:#f8fafc;">₿ BTCUSDT</span>
-                                    <div style="font-size:10px; color:#64748b;">Bitcoin Linear Perp</div>
-                                </div>
-                                <div style="text-align:right;">
-                                    <span style="font-size:14px; font-weight:800; color:#f8fafc;">${btc_last:,.2f}</span>
-                                    <div style="font-size:11px; font-weight:700; color:{'#34d399' if btc_chg>=0 else '#ef4444'};">{btc_chg:+.2f}%</div>
-                                </div>
-                            </div>
-                            <div class="stats-grid">
-                                <div class="stat-box"><div class="stat-lbl">Open</div><div class="stat-val">${btc_open:,.0f}</div></div>
-                                <div class="stat-box"><div class="stat-lbl">High</div><div class="stat-val">${btc_high:,.0f}</div></div>
-                                <div class="stat-box"><div class="stat-lbl">Low</div><div class="stat-val">${btc_low:,.0f}</div></div>
-                                <div class="stat-box"><div class="stat-lbl">24h Vol</div><div class="stat-val">{btc_vol:,.0f}</div></div>
-                                <div class="stat-box"><div class="stat-lbl">Turnover</div><div class="stat-val">${btc_turnover:.2f}B</div></div>
-                                <div class="stat-box"><div class="stat-lbl">Bot Setup</div><div class="stat-val" style="color:#10b981;">Active</div></div>
-                            </div>
-                        </div>
-
-                        <!-- 2. XAUUSDT (GOLD) STATS BOX -->
-                        <div class="panel-card">
-                            <div style="display:flex; justify-content:space-between; align-items:center;">
-                                <div>
-                                    <span style="font-size:14px; font-weight:800; color:#f8fafc;">🥇 XAUUSDT</span>
-                                    <div style="font-size:10px; color:#64748b;">Gold Commodity Perp</div>
-                                </div>
-                                <div style="text-align:right;">
-                                    <span style="font-size:14px; font-weight:800; color:#f8fafc;">${xau_last:,.2f}</span>
-                                    <div style="font-size:11px; font-weight:700; color:{'#34d399' if xau_chg>=0 else '#ef4444'};">{xau_chg:+.2f}%</div>
-                                </div>
-                            </div>
-                            <div class="stats-grid">
-                                <div class="stat-box"><div class="stat-lbl">Open</div><div class="stat-val">${xau_open:,.2f}</div></div>
-                                <div class="stat-box"><div class="stat-lbl">High</div><div class="stat-val">${xau_high:,.2f}</div></div>
-                                <div class="stat-box"><div class="stat-lbl">Low</div><div class="stat-val">${xau_low:,.2f}</div></div>
-                                <div class="stat-box"><div class="stat-lbl">24h Vol</div><div class="stat-val">{xau_vol:,.0f}</div></div>
-                                <div class="stat-box"><div class="stat-lbl">Turnover</div><div class="stat-val">${xau_turnover:.1f}M</div></div>
-                                <div class="stat-box"><div class="stat-lbl">Bot Setup</div><div class="stat-val" style="color:#a78bfa;">Ranked</div></div>
-                            </div>
-                        </div>
+                    <!-- Action Buttons -->
+                    <div style="display:flex; flex-direction:column; gap:6px; margin-top:4px;">
+                        <button onclick="window.location.reload();" class="btn btn-outline" style="width:100%;">🔄 Refresh Live Data</button>
+                        <a href="/download-journal" class="btn" style="width:100%;">📥 Closed Trades (CSV)</a>
+                        <a href="/download-executions" class="btn btn-outline" style="width:100%;">📜 All Fills (CSV)</a>
                     </div>
-
-                    <!-- TAB 6: TRADING JOURNAL & CLOSED HISTORY -->
-                    <div id="tab_pane_journal" class="tab-pane" style="display:none;">
-                        <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">📖 Trading Journal</div>
-                        <div style="display:flex; gap:6px; margin-bottom:8px;">
-                            <a href="/download-journal" class="btn" style="flex:1; padding:5px 8px; font-size:11px;">📥 Closed CSV</a>
-                            <a href="/download-executions" class="btn btn-outline" style="flex:1; padding:5px 8px; font-size:11px;">📜 Fills CSV</a>
-                        </div>
-                        <div style="overflow-x:auto;">
-                            <table style="margin:0; font-size:11px;">
-                                <thead>
-                                    <tr>
-                                        <th>Time</th>
-                                        <th>Coin</th>
-                                        <th>Side</th>
-                                        <th>Size</th>
-                                        <th>Entry</th>
-                                        <th>Exit</th>
-                                        <th>PnL</th>
-                                        <th>Res</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {closed_rows_html}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
                 </div>
 
-                <!-- VERTICAL ICON DOCK (StockNow Right Strip) -->
-                <div class="icon-dock">
-                    <button class="dock-btn active" onclick="switchSidebarTab('portfolio', this)">
-                        💼<span class="tooltip">Portfolio & PnL</span>
-                    </button>
-                    <button class="dock-btn" onclick="switchSidebarTab('active', this)">
-                        📊<span class="tooltip">Active Trade</span>
-                    </button>
-                    <button class="dock-btn" onclick="switchSidebarTab('watchlist', this)">
-                        🏢<span class="tooltip">Watchlist</span>
-                    </button>
-                    <button class="dock-btn" onclick="switchSidebarTab('engine', this)">
-                        ⚙️<span class="tooltip">Engine & Risk</span>
-                    </button>
-                    <button class="dock-btn" onclick="switchSidebarTab('stats', this)">
-                        🪙<span class="tooltip">BTC & Gold Stats</span>
-                    </button>
-                    <button class="dock-btn" onclick="switchSidebarTab('journal', this)">
-                        📖<span class="tooltip">Trading Journal</span>
-                    </button>
+                <!-- TAB 2: ACTIVE TRADE STATS -->
+                <div id="tab_pane_active" class="tab-pane" style="display:none;">
+                    <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">📊 Selected Coin Details</div>
+                    <div class="panel-card">
+                        <div class="card-title">Current Asset</div>
+                        <div class="card-value" id="active_tab_sym">BTCUSDT</div>
+                        <div id="active_tab_pos_details" style="margin-top:8px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                            Loading trade details...
+                        </div>
+                    </div>
                 </div>
+
+                <!-- TAB 3: WATCHLIST -->
+                <div id="tab_pane_watchlist" class="tab-pane" style="display:none;">
+                    <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">🏢 Active Watchlist</div>
+                    <div style="font-size:11px; color:#94a3b8; margin-bottom:8px;">Click any coin to switch chart immediately:</div>
+                    {watchlist_rows_html}
+                </div>
+
+                <!-- TAB 4: BOT ENGINE & SAFETY -->
+                <div id="tab_pane_engine" class="tab-pane" style="display:none;">
+                    <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">⚙️ Engine & Safety Guard</div>
+                    <div class="panel-card" style="line-height:1.7; font-size:12px;">
+                        <div><b>Status:</b> <span style="color:#10b981;">● Active (24/7 Scanning)</span></div>
+                        <div><b>Mode:</b> Bybit UTA Demo</div>
+                        <div><b>ATR Multiplier:</b> <span style="color:#38bdf8; font-weight:700;">2.2x (Anti-Wick)</span></div>
+                        <div><b>Selection:</b> <span style="color:#a78bfa; font-weight:700;">Best 3 Ranked (Gold Parity)</span></div>
+                        <div><b>Max Positions:</b> 3 Concurrent Slots</div>
+                        <div><b>Daily Drawdown Circuit:</b> 5.0% Max Loss</div>
+                        <div><b>Uptime:</b> Since Nov 12 (~52 Hours)</div>
+                        <div><b>Cloud Engine:</b> Frankfurt, Germany</div>
+                    </div>
+                </div>
+
+                <!-- TAB 5: BTC & GOLD DUAL STATS (Image 5 & StockNow Style) -->
+                <div id="tab_pane_stats" class="tab-pane" style="display:none;">
+                    <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">🪙 Market Depth & Stats</div>
+                    
+                    <!-- 1. BTCUSDT STATS BOX -->
+                    <div class="panel-card" style="margin-bottom:12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                            <div>
+                                <span style="font-size:15px; font-weight:800; color:#f8fafc;">BTCUSDT.P</span>
+                                <div style="font-size:10.5px; color:#64748b;">BTCUSDT Perpetual Contract • BYBIT</div>
+                            </div>
+                            <div style="text-align:right;">
+                                <div style="font-size:16px; font-weight:800; color:#f8fafc;">${btc_last:,.1f} <span style="font-size:11px; color:#94a3b8;">USDT</span></div>
+                                <div style="font-size:11.5px; font-weight:700; color:{'#34d399' if btc_chg>=0 else '#ef4444'};">{btc_diff:+,.1f} ({btc_chg:+.2f}%)</div>
+                            </div>
+                        </div>
+                        <div style="font-size:10px; color:#34d399; font-weight:600; margin-top:2px;">● Market Open • 24/7 Futures</div>
+
+                        <!-- Visual Day's Range Slider -->
+                        <div style="margin: 10px 0 6px 0;">
+                            <div style="display:flex; justify-content:space-between; font-size:10.5px; color:#94a3b8; font-weight:600;">
+                                <span>${btc_low:,.0f}</span>
+                                <span style="color:#64748b;">Day's Range</span>
+                                <span>${btc_high:,.0f}</span>
+                            </div>
+                            <div style="height:6px; background:#1e293b; border-radius:3px; position:relative; margin-top:3px; overflow:hidden;">
+                                <div style="position:absolute; left:0; width:{btc_day_pct:.1f}%; height:100%; background:linear-gradient(90deg, #3b82f6, #10b981); border-radius:3px;"></div>
+                            </div>
+                        </div>
+
+                        <div class="stats-grid">
+                            <div class="stat-box"><div class="stat-lbl">Open</div><div class="stat-val">${btc_open:,.0f}</div></div>
+                            <div class="stat-box"><div class="stat-lbl">High</div><div class="stat-val">${btc_high:,.0f}</div></div>
+                            <div class="stat-box"><div class="stat-lbl">Low</div><div class="stat-val">${btc_low:,.0f}</div></div>
+                            <div class="stat-box"><div class="stat-lbl">24h Vol</div><div class="stat-val">{btc_vol:,.0f}</div></div>
+                            <div class="stat-box"><div class="stat-lbl">Turnover</div><div class="stat-val">${btc_turnover:.2f}B</div></div>
+                            <div class="stat-box"><div class="stat-lbl">Bot Setup</div><div class="stat-val" style="color:#10b981;">Active</div></div>
+                        </div>
+                    </div>
+
+                    <!-- 2. XAUUSDT (GOLD) STATS BOX -->
+                    <div class="panel-card">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                            <div>
+                                <span style="font-size:15px; font-weight:800; color:#f8fafc;">🥇 XAUUSDT.P</span>
+                                <div style="font-size:10.5px; color:#64748b;">Gold Perpetual Contract • BYBIT</div>
+                            </div>
+                            <div style="text-align:right;">
+                                <div style="font-size:16px; font-weight:800; color:#f8fafc;">${xau_last:,.2f} <span style="font-size:11px; color:#94a3b8;">USDT</span></div>
+                                <div style="font-size:11.5px; font-weight:700; color:{'#34d399' if xau_chg>=0 else '#ef4444'};">{xau_diff:+,.2f} ({xau_chg:+.2f}%)</div>
+                            </div>
+                        </div>
+                        <div style="font-size:10px; color:#34d399; font-weight:600; margin-top:2px;">● Market Open • Commodity Perp</div>
+
+                        <!-- Visual Day's Range Slider -->
+                        <div style="margin: 10px 0 6px 0;">
+                            <div style="display:flex; justify-content:space-between; font-size:10.5px; color:#94a3b8; font-weight:600;">
+                                <span>${xau_low:,.2f}</span>
+                                <span style="color:#64748b;">Day's Range</span>
+                                <span>${xau_high:,.2f}</span>
+                            </div>
+                            <div style="height:6px; background:#1e293b; border-radius:3px; position:relative; margin-top:3px; overflow:hidden;">
+                                <div style="position:absolute; left:0; width:{xau_day_pct:.1f}%; height:100%; background:linear-gradient(90deg, #f59e0b, #10b981); border-radius:3px;"></div>
+                            </div>
+                        </div>
+
+                        <div class="stats-grid">
+                            <div class="stat-box"><div class="stat-lbl">Open</div><div class="stat-val">${xau_open:,.2f}</div></div>
+                            <div class="stat-box"><div class="stat-lbl">High</div><div class="stat-val">${xau_high:,.2f}</div></div>
+                            <div class="stat-box"><div class="stat-lbl">Low</div><div class="stat-val">${xau_low:,.2f}</div></div>
+                            <div class="stat-box"><div class="stat-lbl">24h Vol</div><div class="stat-val">{xau_vol:,.0f}</div></div>
+                            <div class="stat-box"><div class="stat-lbl">Turnover</div><div class="stat-val">${xau_turnover:.1f}M</div></div>
+                            <div class="stat-box"><div class="stat-lbl">Bot Setup</div><div class="stat-val" style="color:#a78bfa;">Ranked</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 6: TRADING JOURNAL & CLOSED HISTORY -->
+                <div id="tab_pane_journal" class="tab-pane" style="display:none;">
+                    <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">📖 Trading Journal</div>
+                    <div style="display:flex; gap:6px; margin-bottom:8px;">
+                        <a href="/download-journal" class="btn" style="flex:1; padding:5px 8px; font-size:11px;">📥 Closed CSV</a>
+                        <a href="/download-executions" class="btn btn-outline" style="flex:1; padding:5px 8px; font-size:11px;">📜 Fills CSV</a>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table style="margin:0; font-size:11px;">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Coin</th>
+                                    <th>Side</th>
+                                    <th>Size</th>
+                                    <th>Entry</th>
+                                    <th>Exit</th>
+                                    <th>PnL</th>
+                                    <th>Res</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {closed_rows_html}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- VERTICAL ICON DOCK (StockNow Right Strip) -->
+            <div class="icon-dock">
+                <button class="dock-btn active" onclick="switchSidebarTab('portfolio', this)">
+                    💼<span class="tooltip">Portfolio & PnL</span>
+                </button>
+                <button class="dock-btn" onclick="switchSidebarTab('active', this)">
+                    📊<span class="tooltip">Active Trade</span>
+                </button>
+                <button class="dock-btn" onclick="switchSidebarTab('watchlist', this)">
+                    🏢<span class="tooltip">Watchlist</span>
+                </button>
+                <button class="dock-btn" onclick="switchSidebarTab('engine', this)">
+                    ⚙️<span class="tooltip">Engine & Risk</span>
+                </button>
+                <button class="dock-btn" onclick="switchSidebarTab('stats', this)">
+                    🪙<span class="tooltip">BTC & Gold Stats</span>
+                </button>
+                <button class="dock-btn" onclick="switchSidebarTab('journal', this)">
+                    📖<span class="tooltip">Trading Journal</span>
+                </button>
             </div>
         </div>
 
@@ -778,85 +877,274 @@ def index():
             var activePositions = {pos_map_json};
             var currentSymbol = "BTCUSDT";
             var currentInterval = "15";
+            var chartInstance = null;
+            var candleSeries = null;
+            var maSeries = null;
+            var rsiSeries = null;
+            var entryLine = null;
+            var tpLine = null;
+            var slLine = null;
 
-            function getTvSymbol(symbol) {{
-                var s = symbol.toUpperCase();
-                if (s === "XAUUSDT") {{
-                    return "BYBIT:XAUUSDT.P";
+            function calculateEMA(candles, period) {{
+                if (!candles || candles.length === 0) return [];
+                var k = 2 / (period + 1);
+                var emaArray = [];
+                var ema = candles[0].close;
+                for (var i = 0; i < candles.length; i++) {{
+                    if (i < period) {{
+                        ema = (ema * i + candles[i].close) / (i + 1);
+                    }} else {{
+                        ema = candles[i].close * k + ema * (1 - k);
+                    }}
+                    emaArray.push({{ time: candles[i].time, value: ema }});
                 }}
-                return "BYBIT:" + s + ".P";
+                return emaArray;
             }}
 
-            function renderTradingViewChart(symbol, interval) {{
-                var tvSym = getTvSymbol(symbol);
-                var container = document.getElementById("tradingview_advanced_chart");
+            function calculateRSI(candles, period) {{
+                if (!candles || candles.length <= period) return [];
+                var rsiArray = [];
+                var gains = 0, losses = 0;
+                for (var i = 1; i <= period; i++) {{
+                    var diff = candles[i].close - candles[i - 1].close;
+                    if (diff >= 0) gains += diff; else losses -= diff;
+                }}
+                var avgGain = gains / period;
+                var avgLoss = losses / period;
+                var rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+                var rsi = 100 - (100 / (1 + rs));
+                rsiArray.push({{ time: candles[period].time, value: rsi }});
+
+                for (var i = period + 1; i < candles.length; i++) {{
+                    var diff = candles[i].close - candles[i - 1].close;
+                    var gain = diff > 0 ? diff : 0;
+                    var loss = diff < 0 ? -diff : 0;
+                    avgGain = (avgGain * (period - 1) + gain) / period;
+                    avgLoss = (avgLoss * (period - 1) + loss) / period;
+                    rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+                    rsi = 100 - (100 / (1 + rs));
+                    rsiArray.push({{ time: candles[i].time, value: rsi }});
+                }}
+                return rsiArray;
+            }}
+
+            function initChart() {{
+                var container = document.getElementById("lw_chart_container");
                 container.innerHTML = "";
 
-                new TradingView.widget({{
-                    "autosize": true,
-                    "symbol": tvSym,
-                    "interval": interval,
-                    "timezone": "Etc/UTC",
-                    "theme": "dark",
-                    "style": "1",
-                    "locale": "en",
-                    "toolbar_bg": "#111827",
-                    "enable_publishing": false,
-                    "hide_side_toolbar": false,
-                    "allow_symbol_change": true,
-                    "save_image": false,
-                    "details": false,
-                    "hotlist": false,
-                    "calendar": false,
-                    "studies": [
-                        "STD;MA",
-                        "STD;RSI",
-                        "STD;MACD"
-                    ],
-                    "container_id": "tradingview_advanced_chart"
+                chartInstance = LightweightCharts.createChart(container, {{
+                    width: container.clientWidth,
+                    height: 700,
+                    layout: {{
+                        background: {{ type: "solid", color: "#111827" }},
+                        textColor: "#94a3b8",
+                    }},
+                    grid: {{
+                        vertLines: {{ color: "rgba(30, 41, 59, 0.4)" }},
+                        horzLines: {{ color: "rgba(30, 41, 59, 0.4)" }},
+                    }},
+                    crosshair: {{
+                        mode: LightweightCharts.CrosshairMode.Normal,
+                    }},
+                    rightPriceScale: {{
+                        borderColor: "#334155",
+                        scaleMargins: {{
+                            top: 0.08,
+                            bottom: 0.28,
+                        }},
+                    }},
+                    timeScale: {{
+                        borderColor: "#334155",
+                        timeVisible: true,
+                        secondsVisible: false,
+                    }},
                 }});
 
-                updatePositionBanner(symbol);
+                // 1. Candlestick Series
+                candleSeries = chartInstance.addCandlestickSeries({{
+                    upColor: "#10b981",
+                    downColor: "#ef4444",
+                    borderVisible: false,
+                    wickUpColor: "#10b981",
+                    wickDownColor: "#ef4444",
+                }});
+
+                // 2. EMA (20) Line Overlay on Candles
+                maSeries = chartInstance.addLineSeries({{
+                    color: "#0284c7",
+                    lineWidth: 2,
+                    priceScaleId: "right",
+                }});
+
+                // 3. RSI (14) Dedicated Sub-Pane at Bottom 25%
+                rsiSeries = chartInstance.addLineSeries({{
+                    color: "#a855f7",
+                    lineWidth: 2,
+                    priceScaleId: "rsi_scale",
+                }});
+                chartInstance.priceScale("rsi_scale").applyOptions({{
+                    scaleMargins: {{
+                        top: 0.78,
+                        bottom: 0.02,
+                    }},
+                }});
+
+                // RSI Reference Lines (70 Overbought, 30 Oversold)
+                rsiSeries.createPriceLine({{
+                    price: 70,
+                    color: "rgba(239, 68, 68, 0.5)",
+                    lineWidth: 1,
+                    lineStyle: LightweightCharts.LineStyle.Dashed,
+                    axisLabelVisible: false,
+                }});
+                rsiSeries.createPriceLine({{
+                    price: 30,
+                    color: "rgba(16, 185, 129, 0.5)",
+                    lineWidth: 1,
+                    lineStyle: LightweightCharts.LineStyle.Dashed,
+                    axisLabelVisible: false,
+                }});
+
+                // Live Crosshair OHLC Legend
+                chartInstance.subscribeCrosshairMove(function(param) {{
+                    var legendEl = document.getElementById("ohlc_legend");
+                    if (!legendEl) return;
+                    if (!param || !param.time || !param.seriesPrices) return;
+                    var price = param.seriesPrices.get(candleSeries);
+                    if (price) {{
+                        var o = Number(price.open).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
+                        var h = Number(price.high).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
+                        var l = Number(price.low).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
+                        var c = Number(price.close).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
+                        var diff = price.close - price.open;
+                        var chg = (((diff) / price.open) * 100).toFixed(2);
+                        var chgColor = diff >= 0 ? '#34d399' : '#f87171';
+                        legendEl.innerHTML = '<b>O:</b> $' + o + ' | <b>H:</b> $' + h + ' | <b>L:</b> $' + l + ' | <b>C:</b> $' + c +
+                            ' | <span style="color:' + chgColor + '; font-weight:700;">' + (diff >= 0 ? '+' : '') + chg + '%</span>';
+                    }}
+                }});
+
+                window.addEventListener("resize", function() {{
+                    if (chartInstance && container) {{
+                        chartInstance.applyOptions({{ width: container.clientWidth }});
+                    }}
+                }});
             }}
 
-            function updatePositionBanner(symbol) {{
+            function loadCandlesAndMarkers(symbol, interval) {{
+                interval = interval || currentInterval;
                 var infoEl = document.getElementById("posStatusText");
+                var titleEl = document.getElementById("chartSymbolTitle");
+                var badgeEl = document.getElementById("chartIntervalBadge");
                 var activeTabSym = document.getElementById("active_tab_sym");
                 var activeTabDetails = document.getElementById("active_tab_pos_details");
+
+                if (titleEl) titleEl.innerText = symbol;
+                if (badgeEl) badgeEl.innerText = interval === "15" ? "15m" : (interval === "60" ? "1H" : "4H");
                 if (activeTabSym) activeTabSym.innerText = symbol;
 
-                if (activePositions[symbol]) {{
-                    var p = activePositions[symbol];
-                    var side = p.side.toUpperCase();
-                    var isLong = side === "BUY" || side === "LONG";
-                    var pnlColor = p.pnl >= 0 ? "#34d399" : "#f87171";
-                    
-                    if (infoEl) {{
-                        infoEl.innerHTML = "<b style='color:" + (isLong ? "#34d399" : "#f87171") + ";'>[ACTIVE POSITION RUNNING]</b> " +
-                            symbol + " (" + side + " " + p.size + ") | " +
-                            "<b>Entry:</b> $" + Number(p.entry).toLocaleString() + " | " +
-                            "<b style='color:#34d399;'>TP:</b> $" + Number(p.tp).toLocaleString() + " | " +
-                            "<b style='color:#f87171;'>SL:</b> $" + Number(p.sl).toLocaleString() + " | " +
-                            "<b>Unrealized PnL:</b> <span style='color:" + pnlColor + "; font-weight:700;'>" + (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT</span>";
-                    }}
+                if (infoEl) infoEl.innerHTML = "Fetching " + symbol + " (" + (interval === "15" ? "15m" : (interval === "60" ? "1H" : "4H")) + ") candles & active trade markers...";
 
-                    if (activeTabDetails) {{
-                        activeTabDetails.innerHTML = 
-                            "<div><b>Position:</b> <span style='color:" + (isLong ? "#34d399" : "#f87171") + "; font-weight:700;'>" + side + " " + p.size + "</span></div>" +
-                            "<div><b>Entry Price:</b> $" + Number(p.entry).toLocaleString() + "</div>" +
-                            "<div><b>Mark Price:</b> $" + Number(p.mark).toLocaleString() + "</div>" +
-                            "<div><b>Take Profit:</b> <span style='color:#34d399;'>$" + Number(p.tp).toLocaleString() + "</span></div>" +
-                            "<div><b>Stop Loss:</b> <span style='color:#f87171;'>$" + Number(p.sl).toLocaleString() + "</span></div>" +
-                            "<div><b>Unrealized PnL:</b> <span style='color:" + pnlColor + "; font-weight:800; font-size:14px;'>" + (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT</span></div>";
-                    }}
-                }} else {{
-                    if (infoEl) {{
-                        infoEl.innerHTML = "<b>" + symbol + "</b>: Scanning market 24/7 (No active open position on this symbol)";
-                    }}
-                    if (activeTabDetails) {{
-                        activeTabDetails.innerHTML = "<div style='color:#64748b; font-style:italic;'>No active trade running on " + symbol + " right now. Bot is actively scanning for high-scoring setups.</div>";
-                    }}
-                }}
+                fetch("/api/kline?symbol=" + symbol + "&interval=" + interval + "&limit=200")
+                    .then(function(res) {{ return res.json(); }})
+                    .then(function(data) {{
+                        if (data.candles && data.candles.length > 0) {{
+                            candleSeries.setData(data.candles);
+
+                            // Set Indicators
+                            maSeries.setData(calculateEMA(data.candles, 20));
+                            rsiSeries.setData(calculateRSI(data.candles, 14));
+
+                            // Remove existing trade marker lines
+                            if (entryLine) {{ candleSeries.removePriceLine(entryLine); entryLine = null; }}
+                            if (tpLine) {{ candleSeries.removePriceLine(tpLine); tpLine = null; }}
+                            if (slLine) {{ candleSeries.removePriceLine(slLine); slLine = null; }}
+
+                            // If there is an active open position for this symbol, draw the markers directly on candles!
+                            if (activePositions[symbol]) {{
+                                var p = activePositions[symbol];
+                                var side = p.side.toUpperCase();
+                                var isLong = side === "BUY" || side === "LONG";
+                                var pnlColor = p.pnl >= 0 ? "#34d399" : "#f87171";
+
+                                // 1. Solid Blue Entry Line on Candles
+                                entryLine = candleSeries.createPriceLine({{
+                                    price: p.entry,
+                                    color: "#38bdf8",
+                                    lineWidth: 2,
+                                    lineStyle: LightweightCharts.LineStyle.Solid,
+                                    axisLabelVisible: true,
+                                    title: "🔵 ENTRY (" + side + " " + p.size + "): $" + Number(p.entry).toLocaleString(),
+                                }});
+
+                                // 2. Dashed Green Take Profit Line on Candles
+                                if (p.tp && p.tp > 0) {{
+                                    tpLine = candleSeries.createPriceLine({{
+                                        price: p.tp,
+                                        color: "#10b981",
+                                        lineWidth: 2,
+                                        lineStyle: LightweightCharts.LineStyle.Dashed,
+                                        axisLabelVisible: true,
+                                        title: "🟢 TAKE PROFIT: $" + Number(p.tp).toLocaleString(),
+                                    }});
+                                }}
+
+                                // 3. Dashed Red Stop Loss Line on Candles
+                                if (p.sl && p.sl > 0) {{
+                                    slLine = candleSeries.createPriceLine({{
+                                        price: p.sl,
+                                        color: "#ef4444",
+                                        lineWidth: 2,
+                                        lineStyle: LightweightCharts.LineStyle.Dashed,
+                                        axisLabelVisible: true,
+                                        title: "🔴 STOP LOSS: $" + Number(p.sl).toLocaleString(),
+                                    }});
+                                }}
+
+                                if (infoEl) {{
+                                    infoEl.innerHTML = "<b style='color:" + (isLong ? "#34d399" : "#f87171") + ";'>[ACTIVE POSITION RUNNING]</b> " +
+                                        symbol + " (" + side + " " + p.size + ") | " +
+                                        "<b>Entry:</b> $" + Number(p.entry).toLocaleString() + " | " +
+                                        "<b style='color:#34d399;'>TP:</b> $" + Number(p.tp).toLocaleString() + " | " +
+                                        "<b style='color:#f87171;'>SL:</b> $" + Number(p.sl).toLocaleString() + " | " +
+                                        "<b>Unrealized PnL:</b> <span style='color:" + pnlColor + "; font-weight:700;'>" + (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT</span>";
+                                }}
+
+                                if (activeTabDetails) {{
+                                    activeTabDetails.innerHTML = 
+                                        "<div><b>Position:</b> <span style='color:" + (isLong ? "#34d399" : "#f87171") + "; font-weight:700;'>" + side + " " + p.size + "</span></div>" +
+                                        "<div><b>Entry Price:</b> $" + Number(p.entry).toLocaleString() + "</div>" +
+                                        "<div><b>Mark Price:</b> $" + Number(p.mark).toLocaleString() + "</div>" +
+                                        "<div><b>Take Profit:</b> <span style='color:#34d399;'>$" + Number(p.tp).toLocaleString() + "</span></div>" +
+                                        "<div><b>Stop Loss:</b> <span style='color:#f87171;'>$" + Number(p.sl).toLocaleString() + "</span></div>" +
+                                        "<div><b>Unrealized PnL:</b> <span style='color:" + pnlColor + "; font-weight:800; font-size:14px;'>" + (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT</span></div>";
+                                }}
+                            }} else {{
+                                if (infoEl) {{
+                                    infoEl.innerHTML = "<b>" + symbol + "</b>: Scanning market 24/7 (No active open position on this symbol)";
+                                }}
+                                if (activeTabDetails) {{
+                                    activeTabDetails.innerHTML = "<div style='color:#64748b; font-style:italic;'>No active trade running on " + symbol + " right now. Bot is actively scanning for high-scoring setups.</div>";
+                                }}
+                            }}
+
+                            // Display last 55-60 candles nicely spaced
+                            var total = data.candles.length;
+                            if (total > 50) {{
+                                chartInstance.timeScale().setVisibleLogicalRange({{
+                                    from: total - 50,
+                                    to: total
+                                }});
+                            }} else {{
+                                chartInstance.timeScale().fitContent();
+                            }}
+                        }} else {{
+                            if (infoEl) infoEl.innerHTML = "No candle data returned for " + symbol;
+                        }}
+                    }})
+                    .catch(function(err) {{
+                        if (infoEl) infoEl.innerHTML = "Error loading candles: " + err;
+                    }});
             }}
 
             function switchSymbol(symbol, btnEl) {{
@@ -872,8 +1160,54 @@ def index():
                         }}
                     }});
                 }}
-                renderTradingViewChart(symbol, currentInterval);
+                loadCandlesAndMarkers(symbol, currentInterval);
             }}
+
+            function switchInterval(interval, btnEl) {{
+                currentInterval = interval;
+                var buttons = document.querySelectorAll(".tf-toolbar .tf-btn");
+                buttons.forEach(function(b) {{ b.classList.remove("active"); }});
+                if (btnEl) btnEl.classList.add("active");
+                loadCandlesAndMarkers(currentSymbol, currentInterval);
+            }}
+
+            /* Slide-over Drawer Controls */
+            function toggleDrawer() {{
+                var drawer = document.getElementById("sidebarDrawer");
+                var backdrop = document.getElementById("drawerBackdrop");
+                var btn = document.getElementById("drawerToggleBtn");
+                if (!drawer) return;
+                var isOpen = drawer.classList.contains("open");
+                if (isOpen) {{
+                    drawer.classList.remove("open");
+                    if (backdrop) backdrop.classList.remove("active");
+                    if (btn) {{
+                        btn.innerHTML = "◨ Show Sidebar";
+                        btn.className = "btn btn-outline";
+                    }}
+                }} else {{
+                    drawer.classList.add("open");
+                    if (backdrop) backdrop.classList.add("active");
+                    if (btn) {{
+                        btn.innerHTML = "◨ Hide Sidebar";
+                        btn.className = "btn";
+                    }}
+                }}
+            }}
+
+            function openDrawer() {{
+                var drawer = document.getElementById("sidebarDrawer");
+                if (drawer && !drawer.classList.contains("open")) toggleDrawer();
+            }}
+
+            function closeDrawer() {{
+                var drawer = document.getElementById("sidebarDrawer");
+                if (drawer && drawer.classList.contains("open")) toggleDrawer();
+            }}
+
+            document.addEventListener("keydown", function(e) {{
+                if (e.key === "Escape") closeDrawer();
+            }});
 
             /* Sidebar Tabs Switcher */
             function switchSidebarTab(tabName, btnEl) {{
@@ -908,27 +1242,12 @@ def index():
                 }}
             }}
 
-            /* Slide-over Drawer Controls */
-            function openDrawer() {{
-                var drawer = document.getElementById("sidebarDrawer");
-                var backdrop = document.getElementById("drawerBackdrop");
-                if (drawer) drawer.classList.add("open");
-                if (backdrop) backdrop.classList.add("active");
-            }}
-
-            function closeDrawer() {{
-                var drawer = document.getElementById("sidebarDrawer");
-                var backdrop = document.getElementById("drawerBackdrop");
-                if (drawer) drawer.classList.remove("open");
-                if (backdrop) backdrop.classList.remove("active");
-            }}
-
-            document.addEventListener("keydown", function(e) {{
-                if (e.key === "Escape") closeDrawer();
-            }});
-
             document.addEventListener("DOMContentLoaded", function() {{
-                renderTradingViewChart("BTCUSDT", "15");
+                initChart();
+                loadCandlesAndMarkers("BTCUSDT", "15");
+                setInterval(function() {{
+                    loadCandlesAndMarkers(currentSymbol, currentInterval);
+                }}, 15000);
             }});
         </script>
     </body>

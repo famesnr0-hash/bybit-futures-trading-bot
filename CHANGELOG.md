@@ -4,6 +4,44 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 9] — November 15, 2026 (02:12 AM BST)
+### 🎯 Focus: Option 1 Live On-Chart Trade Markers (Entry/TP/SL), EMA20, RSI Sub-Pane, BTC & Gold Range Slider Cards, and Full Tab Preservation
+
+* **User Problem & Requirements:**
+  - In pure TradingView iframe (`tv.js`), browser Same-Origin Policy strictly prevented drawing custom programmatic trade lines directly on top of candlesticks ("open trade gula chart a mark kora thakar kotha selo akhon dekhtase na").
+  - User requested **Option 1**: Use the Canvas Engine (Lightweight Charts) with direct on-chart trade lines (🔵 Entry, 🟢 TP, 🔴 SL) + technical indicators (20 EMA & 14 RSI).
+  - Strict preservation directive: **"ager ki so nosto koiro na r update gula registry te likhe raikho"** — preserve all 6 drawer tabs, open positions table, Today vs Total portfolio metrics, and layout.
+  - User provided 6 screenshot references confirming:
+    1. Interactive `[ ◨ Show Sidebar ]` / `[ ◨ Hide Sidebar ]` top toggle.
+    2. All 6 vertical dock icons preserved: 💼 Portfolio, 📊 Active Trade, 🏢 Watchlist, ⚙️ Bot Engine, 🪙 BTC & Gold Stats, 📖 Trading Journal.
+    3. Tab 5 (🪙 Market Depth & Stats): BTC on top and Gold below it with visual Day's range slider bar and 24h performance grid matching the TradingView details widget.
+    4. Tab 6 (📖 Trading Journal): Instant CSV export buttons (`[ 📥 Closed CSV ]`, `[ 📜 Fills CSV ]`) and closed trades table.
+    5. Live Open Positions table below the chart.
+
+* **Modifications Implemented:**
+  1. **Direct On-Chart Trade Markers via Lightweight Charts Canvas (`createPriceLine`):**
+     - **🔵 Entry Price Line:** Solid cyan line with tag showing position side and size (`🔵 ENTRY (BUY 0.016): $65,979.7`).
+     - **🟢 Take Profit (TP) Line:** Dashed emerald line showing target level (`🟢 TAKE PROFIT: $68,055.7`).
+     - **🔴 Stop Loss (SL) Line:** Dashed crimson line showing protection level (`🔴 STOP LOSS: $64,923.7`).
+     - Automatically updates in real time via live Bybit V5 positions API.
+  2. **Technical Indicator Overlays:**
+     - **20-Period Exponential Moving Average (EMA):** Cyan line overlaid directly on candlestick series.
+     - **14-Period Relative Strength Index (RSI):** Dedicated sub-pane at bottom 22% scale with dashed 70 (Overbought) and 30 (Oversold) boundary lines.
+     - Dynamic crosshair legend showing Open, High, Low, Close, and % Change.
+     - Interactive timeframe switchers: `[ 15m ]`, `[ 1H ]`, `[ 4H ]`.
+  3. **Preservation of 6-Tab Slide-Over Drawer & Top Bar Toggle:**
+     - Added dynamic `[ ◨ Show Sidebar ]` / `[ ◨ Hide Sidebar ]` toggle button in the top bar.
+     - Drawer opens/closes seamlessly with backdrop blur, Escape key support, and close button.
+     - Maintained all 6 tabs and the vertical icon dock.
+  4. **Enhanced Tab 5 (Market Depth & Stats):**
+     - Formatted BTCUSDT.P on top and XAUUSDT.P (Gold) below it.
+     - Integrated visual Day's range slider bar with gradient indicator.
+     - Included Open, High, Low, 24h Volume, Turnover, and Bot Setup status badges.
+  5. **Maintained Base Capital Baseline:**
+     - Preserved `$1,000.00 USDT` starting capital deposit benchmark for total net return calculations.
+
+---
+
 ## 📌 [Phase 8] — November 15, 2026 (00:52 AM BST)
 ### 🎯 Focus: Option 2 Slide-over Drawer & Fullscreen Zero-Clutter TradingView Terminal
 
