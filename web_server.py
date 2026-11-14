@@ -3,10 +3,11 @@
 
 Provides:
 - Render keep-alive & health check (/healthz, /ping)
-- Interactive TradingView Candlestick Chart with 7 Symbol Tabs
+- Public Bybit Kline API proxy (/api/kline)
+- Interactive Candlestick Chart with Entry, TP, and SL Trade Markers
 - Real-time Bybit Open Positions & Equity Viewer
 - Completed Closed Trades History (Bybit V5 PnL)
-- One-click CSV Journal Download (/download-journal)
+- One-click CSV Journal Download (/download-journal, /download-executions)
 """
 
 import os
@@ -14,9 +15,10 @@ import io
 import csv
 import time
 import json
+import urllib.request
 from datetime import datetime, timezone
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse, Response, PlainTextResponse
+from fastapi.responses import HTMLResponse, Response, PlainTextResponse, JSONResponse
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -103,6 +105,31 @@ def ping():
 def healthz():
     """Health check for Render keep-alive."""
     return {"status": "ok"}
+
+
+@app.get("/api/kline")
+def get_kline(symbol: str = "BTCUSDT", interval: str = "15", limit: int = 200):
+    """Fetches public Bybit linear klines and formats for Lightweight Charts."""
+    clean_sym = symbol.strip().upper()
+    url = f"https://api.bybit.com/v5/market/kline?category=linear&symbol={clean_sym}&interval={interval}&limit={limit}"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=8) as res:
+            d = json.loads(res.read().decode())
+            klines = d.get("result", {}).get("list", [])
+            formatted = []
+            for k in reversed(klines):
+                formatted.append({
+                    "time": int(k[0]) // 1000,
+                    "open": float(k[1]),
+                    "high": float(k[2]),
+                    "low": float(k[3]),
+                    "close": float(k[4]),
+                    "volume": float(k[5])
+                })
+            return JSONResponse(content={"symbol": clean_sym, "candles": formatted})
+    except Exception as e:
+        return JSONResponse(content={"symbol": clean_sym, "candles": [], "error": str(e)}, status_code=500)
 
 
 @app.get("/download-executions")
@@ -201,7 +228,7 @@ def download_journal():
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 @app.get("/journal", response_class=HTMLResponse)
 def index():
-    """Live Trading Dashboard with TradingView Candlestick Chart, Positions & Closed PnL."""
+    """Live Trading Dashboard with Candlestick Chart, Trade Markers, Positions & Closed PnL."""
     data = get_dashboard_data()
     equity = data.get("equity", 0.0)
     wallet = data.get("wallet", 0.0)
@@ -218,16 +245,17 @@ def index():
     upnl_color = "#10b981" if upnl >= 0 else "#ef4444"
     realized_color = "#10b981" if total_realized_pnl >= 0 else "#ef4444"
 
-    # Positions mapping for JavaScript chart overlay
+    # Positions mapping for JavaScript chart overlay & markers
     pos_map_json = json.dumps({
         p.get("symbol"): {
             "side": p.get("side"),
             "size": p.get("size"),
-            "entry": p.get("entryPrice"),
-            "mark": p.get("markPrice"),
-            "tp": p.get("takeProfit"),
-            "sl": p.get("stopLoss"),
-            "pnl": p.get("unrealisedPnl")
+            "entry": float(p.get("entryPrice", 0)),
+            "mark": float(p.get("markPrice", 0)),
+            "tp": float(p.get("takeProfit", 0)) if p.get("takeProfit") else 0.0,
+            "sl": float(p.get("stopLoss", 0)) if p.get("stopLoss") else 0.0,
+            "liq": float(p.get("liqPrice", 0)) if p.get("liqPrice") else 0.0,
+            "pnl": float(p.get("unrealisedPnl", 0))
         } for p in positions
     })
 
@@ -293,6 +321,8 @@ def index():
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Bybit Autonomous Trading Bot</title>
+        <!-- Lightweight Charts Library -->
+        <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
         <!-- TradingView Advanced Real-Time Chart Widget -->
         <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
         <style>
@@ -319,8 +349,12 @@ def index():
             .tab-btn {{ background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }}
             .tab-btn:hover {{ background: #334155; color: #f8fafc; }}
             .tab-btn.active {{ background: #2563eb; color: #ffffff; border-color: #3b82f6; }}
-            .chart-wrapper {{ height: 620px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937; }}
-            .chart-overlay-info {{ margin-top: 12px; padding: 10px 14px; border-radius: 6px; background: #1e293b; font-size: 13px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }}
+            .chart-wrapper {{ height: 600px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937; position: relative; }}
+            .chart-overlay-info {{ margin-top: 12px; padding: 12px 16px; border-radius: 8px; background: #1e293b; font-size: 13.5px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-left: 4px solid #3b82f6; }}
+            
+            /* Price Legend Tags */
+            .legend-tag {{ display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font-weight: 600; font-size: 12.5px; }}
+            .dot {{ width: 10px; height: 10px; border-radius: 50%; display: inline-block; }}
             
             /* Tables */
             .section-title {{ font-size: 18px; font-weight: 700; margin: 28px 0 12px 0; display: flex; align-items: center; gap: 8px; }}
@@ -374,23 +408,30 @@ def index():
                 </div>
             </div>
 
-            <!-- Candlestick Chart Section -->
+            <!-- Candlestick Chart Section with Open Trade Markers -->
             <div class="chart-section">
                 <div class="chart-header">
-                    <div style="font-size:16px; font-weight:700;">📊 Live Bybit Candlestick Chart (15m Interval)</div>
+                    <div>
+                        <div style="font-size:16px; font-weight:700;">📈 Bybit Candlestick Chart with Live Trade Markers (15m)</div>
+                        <div style="margin-top:6px;">
+                            <span class="legend-tag"><span class="dot" style="background:#38bdf8;"></span> 🔵 Entry Price</span>
+                            <span class="legend-tag"><span class="dot" style="background:#10b981;"></span> 🟢 Take Profit (TP)</span>
+                            <span class="legend-tag"><span class="dot" style="background:#ef4444;"></span> 🔴 Stop Loss (SL)</span>
+                        </div>
+                    </div>
                     <div class="tabs" id="symbolTabs">
-                        <button class="tab-btn active" onclick="switchSymbol('BYBIT:BTCUSDT.P', 'BTCUSDT', this)">BTCUSDT</button>
-                        <button class="tab-btn" onclick="switchSymbol('BYBIT:ETHUSDT.P', 'ETHUSDT', this)">ETHUSDT</button>
-                        <button class="tab-btn" onclick="switchSymbol('BYBIT:SOLUSDT.P', 'SOLUSDT', this)">SOLUSDT</button>
-                        <button class="tab-btn" onclick="switchSymbol('BYBIT:DOGEUSDT.P', 'DOGEUSDT', this)">DOGEUSDT</button>
-                        <button class="tab-btn" onclick="switchSymbol('BYBIT:SUIUSDT.P', 'SUIUSDT', this)">SUIUSDT</button>
-                        <button class="tab-btn" onclick="switchSymbol('OANDA:XAUUSD', 'XAUUSDT', this)">XAU (Gold)</button>
+                        <button class="tab-btn active" onclick="switchSymbol('BTCUSDT', this)">BTCUSDT</button>
+                        <button class="tab-btn" onclick="switchSymbol('ETHUSDT', this)">ETHUSDT</button>
+                        <button class="tab-btn" onclick="switchSymbol('SOLUSDT', this)">SOLUSDT</button>
+                        <button class="tab-btn" onclick="switchSymbol('DOGEUSDT', this)">DOGEUSDT</button>
+                        <button class="tab-btn" onclick="switchSymbol('SUIUSDT', this)">SUIUSDT</button>
+                        <button class="tab-btn" onclick="switchSymbol('XAUUSDT', this)">XAU (Gold)</button>
                     </div>
                 </div>
-                <div class="chart-wrapper" id="tv_chart_container"></div>
+                <div class="chart-wrapper" id="lw_chart_container"></div>
                 <div class="chart-overlay-info" id="chartOverlayInfo">
-                    <span id="posStatusText">Analyzing chart...</span>
-                    <span style="color:#94a3b8; font-size:12px;">Real-time Streaming via TradingView & Bybit</span>
+                    <span id="posStatusText">Loading chart & active trade markers...</span>
+                    <span style="color:#94a3b8; font-size:12px;">Live Bybit V5 Linear Futures Kline Stream</span>
                 </div>
             </div>
 
@@ -446,49 +487,151 @@ def index():
 
         <script>
             var activePositions = {pos_map_json};
+            var currentSymbol = "BTCUSDT";
+            var chartInstance = null;
+            var candleSeries = null;
+            var entryLine = null;
+            var tpLine = null;
+            var slLine = null;
 
-            function renderChart(tvSymbol) {{
-                new TradingView.widget({{
-                    "autosize": true,
-                    "symbol": tvSymbol,
-                    "interval": "15",
-                    "timezone": "Asia/Dhaka",
-                    "theme": "dark",
-                    "style": "1",
-                    "locale": "en",
-                    "toolbar_bg": "#111827",
-                    "enable_publishing": false,
-                    "hide_side_toolbar": false,
-                    "allow_symbol_change": true,
-                    "save_image": false,
-                    "container_id": "tv_chart_container"
+            function initChart() {{
+                var container = document.getElementById("lw_chart_container");
+                container.innerHTML = "";
+
+                chartInstance = LightweightCharts.createChart(container, {{
+                    width: container.clientWidth,
+                    height: 600,
+                    layout: {{
+                        background: {{ type: "solid", color: "#111827" }},
+                        textColor: "#94a3b8",
+                    }},
+                    grid: {{
+                        vertLines: {{ color: "rgba(30, 41, 59, 0.45)" }},
+                        horzLines: {{ color: "rgba(30, 41, 59, 0.45)" }},
+                    }},
+                    crosshair: {{
+                        mode: LightweightCharts.CrosshairMode.Normal,
+                    }},
+                    rightPriceScale: {{
+                        borderColor: "#334155",
+                        scaleMargins: {{
+                            top: 0.1,
+                            bottom: 0.15,
+                        }},
+                    }},
+                    timeScale: {{
+                        borderColor: "#334155",
+                        timeVisible: true,
+                        secondsVisible: false,
+                    }},
+                }});
+
+                candleSeries = chartInstance.addCandlestickSeries({{
+                    upColor: "#10b981",
+                    downColor: "#ef4444",
+                    borderVisible: false,
+                    wickUpColor: "#10b981",
+                    wickDownColor: "#ef4444",
+                }});
+
+                window.addEventListener("resize", function() {{
+                    if (chartInstance && container) {{
+                        chartInstance.applyOptions({{ width: container.clientWidth }});
+                    }}
                 }});
             }}
 
-            function updateOverlay(cleanSymbol) {{
+            function loadCandlesAndMarkers(symbol) {{
                 var infoEl = document.getElementById("posStatusText");
-                if (activePositions[cleanSymbol]) {{
-                    var p = activePositions[cleanSymbol];
-                    var isLong = p.side.toUpperCase() === "BUY" || p.side.toUpperCase() === "LONG";
-                    var color = isLong ? "#34d399" : "#f87171";
-                    infoEl.innerHTML = "<b style='color:" + color + ";'>[ACTIVE POSITION]</b> " + cleanSymbol + " (" + p.side + " " + p.size + ") | <b>Entry:</b> $" + Number(p.entry).toLocaleString() + " | <b style='color:#34d399;'>TP:</b> $" + Number(p.tp).toLocaleString() + " | <b style='color:#f87171;'>SL:</b> $" + Number(p.sl).toLocaleString() + " | <b>Floating PnL:</b> " + (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT";
-                }} else {{
-                    infoEl.innerHTML = "<b>" + cleanSymbol + "</b>: Currently scanning market (No active open position on this symbol)";
-                }}
+                infoEl.innerHTML = "Fetching " + symbol + " candles...";
+
+                fetch("/api/kline?symbol=" + symbol + "&interval=15&limit=200")
+                    .then(function(res) {{ return res.json(); }})
+                    .then(function(data) {{
+                        if (data.candles && data.candles.length > 0) {{
+                            candleSeries.setData(data.candles);
+
+                            // Remove existing trade marker lines
+                            if (entryLine) {{ candleSeries.removePriceLine(entryLine); entryLine = null; }}
+                            if (tpLine) {{ candleSeries.removePriceLine(tpLine); tpLine = null; }}
+                            if (slLine) {{ candleSeries.removePriceLine(slLine); slLine = null; }}
+
+                            // If there is an active open position for this symbol, draw the markers!
+                            if (activePositions[symbol]) {{
+                                var p = activePositions[symbol];
+                                var side = p.side.toUpperCase();
+                                var isLong = side === "BUY" || side === "LONG";
+                                var pnlColor = p.pnl >= 0 ? "#34d399" : "#f87171";
+
+                                // 1. Entry Price Line (Blue solid)
+                                entryLine = candleSeries.createPriceLine({{
+                                    price: p.entry,
+                                    color: "#38bdf8",
+                                    lineWidth: 2,
+                                    lineStyle: LightweightCharts.LineStyle.Solid,
+                                    axisLabelVisible: true,
+                                    title: "🔵 ENTRY (" + side + "): $" + Number(p.entry).toLocaleString(),
+                                }});
+
+                                // 2. Take Profit Line (Green dashed)
+                                if (p.tp && p.tp > 0) {{
+                                    tpLine = candleSeries.createPriceLine({{
+                                        price: p.tp,
+                                        color: "#10b981",
+                                        lineWidth: 2,
+                                        lineStyle: LightweightCharts.LineStyle.Dashed,
+                                        axisLabelVisible: true,
+                                        title: "🟢 TAKE PROFIT: $" + Number(p.tp).toLocaleString(),
+                                    }});
+                                }}
+
+                                // 3. Stop Loss Line (Red dashed)
+                                if (p.sl && p.sl > 0) {{
+                                    slLine = candleSeries.createPriceLine({{
+                                        price: p.sl,
+                                        color: "#ef4444",
+                                        lineWidth: 2,
+                                        lineStyle: LightweightCharts.LineStyle.Dashed,
+                                        axisLabelVisible: true,
+                                        title: "🔴 STOP LOSS: $" + Number(p.sl).toLocaleString(),
+                                    }});
+                                }}
+
+                                infoEl.innerHTML = "<b style='color:" + (isLong ? "#34d399" : "#f87171") + ";'>[ACTIVE POSITION]</b> " +
+                                    symbol + " (" + side + " " + p.size + ") | " +
+                                    "<b>Entry:</b> $" + Number(p.entry).toLocaleString() + " | " +
+                                    "<b style='color:#34d399;'>TP:</b> $" + Number(p.tp).toLocaleString() + " | " +
+                                    "<b style='color:#f87171;'>SL:</b> $" + Number(p.sl).toLocaleString() + " | " +
+                                    "<b>Floating PnL:</b> <span style='color:" + pnlColor + "; font-weight:700;'>" + (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT</span>";
+                            }} else {{
+                                infoEl.innerHTML = "<b>" + symbol + "</b>: Scanning market 24/7 (No active open position on this symbol)";
+                            }}
+
+                            chartInstance.timeScale().fitContent();
+                        }} else {{
+                            infoEl.innerHTML = "No candle data returned for " + symbol;
+                        }}
+                    }})
+                    .catch(function(err) {{
+                        infoEl.innerHTML = "Error loading candles: " + err;
+                    }});
             }}
 
-            function switchSymbol(tvSymbol, cleanSymbol, btnEl) {{
+            function switchSymbol(symbol, btnEl) {{
+                currentSymbol = symbol;
                 var buttons = document.querySelectorAll("#symbolTabs .tab-btn");
                 buttons.forEach(function(b) {{ b.classList.remove("active"); }});
                 if (btnEl) btnEl.classList.add("active");
-                renderChart(tvSymbol);
-                updateOverlay(cleanSymbol);
+                loadCandlesAndMarkers(symbol);
             }}
 
-            // Initial load with BTCUSDT
             document.addEventListener("DOMContentLoaded", function() {{
-                renderChart("BYBIT:BTCUSDT.P");
-                updateOverlay("BTCUSDT");
+                initChart();
+                loadCandlesAndMarkers("BTCUSDT");
+                // Auto-refresh active candles and markers every 15 seconds
+                setInterval(function() {{
+                    loadCandlesAndMarkers(currentSymbol);
+                }}, 15000);
             }});
         </script>
     </body>
