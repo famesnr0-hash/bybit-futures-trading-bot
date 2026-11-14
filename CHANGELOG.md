@@ -4,6 +4,33 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 5] — November 14, 2026 (09:40 PM BST)
+### 🎯 Focus: Pro Right-Sidebar Terminal Layout, Multi-Timeframe Chart & "Best 3" Gold Engine
+
+* **User Feedback & Problem Solved:**
+  1. *Dashboard Spacing & Chart Clarity:* Metric cards and action buttons were consuming top vertical space, causing chart candles to appear compressed and squished.
+  2. *Gold (`XAUUSDT`) Execution Starvation:* Gold was listed at the end of the symbol loop. Faster-moving crypto pairs consistently occupied all 3 concurrent position slots, starving Gold of execution opportunity.
+  3. *Capital Benchmark:* User deposited fresh funds bringing balance to $1,000.00 USDT. Starting benchmark needed calibration to precisely $1,000.00.
+
+* **Modifications Implemented:**
+  1. **Two-Column Pro Terminal Layout (`web_server.py`):**
+     - **Right Sidebar (310px):** Relocated all account metric cards (`Total Equity`, `Open Floating PnL`, `Net Realized Profit`, `Win Rate`, `Engine Health`) and action buttons (`Refresh`, `Closed Trades CSV`, `All Fills CSV`) into a clean vertical right sidebar.
+     - **Expanded Chart Area:** Left section now commands 100% of vertical focus, giving maximum breathing room to candlestick analysis.
+  2. **Multi-Timeframe Switcher (`[ 15m ] [ 1H ] [ 4H ]`):**
+     - Added quick interval switcher toolbar supporting `15m` (interval 15), `1H` (interval 60), and `4H` (interval 240) via Bybit V5 Kline API.
+     - Implemented dynamic 50-60 candle default viewport (eliminating previous 200-candle horizontal squeeze).
+     - Added Volume Histogram sub-pane (bottom 18%) with real-time color styling.
+     - Added live floating crosshair OHLC legend showing Open, High, Low, Close, and Change %.
+  3. **"Best 3" Ranked Setup Engine (`auto_bot.py`):**
+     - Replaced sequential first-come-first-served entry loop with a batch evaluation algorithm.
+     - All universe symbols (including `XAUUSDT`) are scanned concurrently each cycle.
+     - Each valid setup receives a mathematical **Quality Score** based on Reward-to-Risk ratio (10x R:R), RSI oversold/overbought extremity bonus, and Gold parity weighting.
+     - The bot executes the top N highest-scoring setups matching available open position slots.
+  4. **Base Capital Benchmark Calibrated to $1,000.00 USDT:**
+     - Net profit and ROI metrics permanently benchmarked against user deposit of `$1,000.00 USDT`.
+
+---
+
 ## 📌 [Phase 4] — November 14, 2026 (01:00 PM BST)
 ### 🎯 Focus: Stop-Loss (ATR) Optimization & Memecoin Elimination
 

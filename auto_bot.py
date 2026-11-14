@@ -195,9 +195,14 @@ class AutonomousTradingBot:
         active_symbols = [p["symbol"].upper() for p in active_positions if float(p.get("size", 0)) > 0]
 
         # 4. Check Open Position Limit
-        if len(active_symbols) >= self.risk_gate.max_open_positions:
+        slots_available = self.risk_gate.max_open_positions - len(active_symbols)
+        if slots_available <= 0:
             self.logger.info(f"[i] Max positions limit reached ({len(active_symbols)}/{self.risk_gate.max_open_positions}). Skipping new setups.")
             return
+
+        self.logger.info(f"[*] Open slots available: {slots_available} of {self.risk_gate.max_open_positions} max positions. Scanning all symbols for Best Setups...")
+
+        candidate_setups = []
 
         # 5. Scan Symbols for Setups
         for symbol in self.symbols:
@@ -303,17 +308,62 @@ class AutonomousTradingBot:
                 self.logger.warning(f"[-] Trade rejected by Risk Gate: {', '.join(reasons)}")
                 continue
 
-            self.logger.info(f"[+] Risk Gate PASSED! All risk requirements satisfied.")
+            self.logger.info(f"[+] Risk Gate PASSED! Setup qualified.")
 
-            # 9. Order Execution
-            side = order_plan["side"]  # Buy or Sell
+            # Calculate Quality Score for "Best 3" Selection
+            quality_score = float(rr_ratio) * 10.0
+            rsi_val = float(entry_eval.get("rsi", 50.0))
+            if setup == "rsi_oversold_bounce" and rsi_val <= 28:
+                quality_score += 5.0
+            elif setup == "rsi_overbought_fade" and rsi_val >= 72:
+                quality_score += 5.0
+            elif "cross" in setup:
+                quality_score += 3.0
+
+            # Gold parity bonus (gives high-value commodity setups equal footing with volatile crypto)
+            if symbol == "XAUUSDT":
+                quality_score += 4.0
+
+            candidate_setups.append({
+                "symbol": symbol,
+                "direction": direction,
+                "setup": setup,
+                "entry_price": entry_price,
+                "stop_loss": stop_loss,
+                "take_profit": take_profit,
+                "rr_ratio": rr_ratio,
+                "order_plan": order_plan,
+                "quality_score": round(quality_score, 2),
+                "reason": entry_eval.get("reason", "")
+            })
+
+        if not candidate_setups:
+            self.logger.info("[*] Cycle complete: No new valid trade setups found.")
+            return
+
+        # Sort candidate setups descending by quality score ("Best 3" Selection)
+        candidate_setups.sort(key=lambda x: x["quality_score"], reverse=True)
+        ranked_str = ", ".join([f"{c['symbol']} ({c['direction']}, Score:{c['quality_score']})" for c in candidate_setups])
+        self.logger.info(f"[★] Qualified Setups Ranked: {ranked_str}")
+
+        selected_candidates = candidate_setups[:slots_available]
+
+        # 9. Order Execution for Top Ranked Setups
+        for c in selected_candidates:
+            symbol = c["symbol"]
+            order_plan = c["order_plan"]
+            side = order_plan["side"]
             qty = order_plan["qty"]
+            stop_loss = c["stop_loss"]
+            take_profit = c["take_profit"]
+            entry_price = c["entry_price"]
+            setup_desc = c["setup"]
 
             if self.dry_run:
-                self.logger.info(f"[DRY RUN] >> Simulating Order Execution: {symbol} {side} {qty} @ Market (SL: {stop_loss}, TP: {take_profit}) <<")
+                self.logger.info(f"[DRY RUN] >> Simulating Order Execution: {symbol} {side} {qty} @ Market (Score: {c['quality_score']}, SL: {stop_loss}, TP: {take_profit}) <<")
                 continue
 
-            self.logger.info(f">>> EXECUTING LIVE BYBIT ORDER: {symbol} {side} {qty} (SL: {stop_loss}, TP: {take_profit}) <<<")
+            self.logger.info(f">>> EXECUTING BEST SETUP: {symbol} {side} {qty} (Score: {c['quality_score']}, SL: {stop_loss}, TP: {take_profit}) <<<")
             try:
                 exec_res = self.broker.place_bracket_order(
                     symbol=symbol,
@@ -335,7 +385,7 @@ class AutonomousTradingBot:
                             sl=stop_loss,
                             tp=take_profit,
                             qty=qty,
-                            reason=setup.get("reason", ""),
+                            reason=c.get("reason", ""),
                             balance=equity,
                             status="OPEN",
                         )
@@ -349,7 +399,7 @@ class AutonomousTradingBot:
                             sl=stop_loss,
                             tp=take_profit,
                             qty=qty,
-                            reason=setup.get("reason", ""),
+                            reason=c.get("reason", ""),
                         )
                     except Exception as te:
                         self.logger.warning(f"Failed to send Telegram alert: {te}")
