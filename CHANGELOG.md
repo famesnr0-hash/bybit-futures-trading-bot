@@ -4,6 +4,28 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 6] — November 14, 2026 (10:40 PM BST)
+### 🎯 Focus: Official TradingView Advanced Real-Time Terminal Integration (StockNow Parity)
+
+* **User Problem & Direct Comparison:**
+  - User compared the dashboard with StockNow's full TradingView professional charting terminal.
+  - Previous Lightweight Charts implementation lacked technical indicators (RSI, MACD, MA) and drawing tools, appearing bare.
+* **Modifications Implemented:**
+  1. **Official TradingView Advanced Charting Widget (`s3.tradingview.com/tv.js`):**
+     - Fully embedded TradingView's Advanced Real-Time Terminal directly into the dashboard.
+     - **Left Drawing Toolbar Enabled:** Trendlines, Fibonacci retracements, support/resistance brushes, rulers, and text annotations.
+     - **Multi-Pane Technical Indicators:**
+       - Pane 1 (Main): Candlesticks + Moving Average (MA) overlay.
+       - Pane 2: Dedicated RSI (14) sub-pane with 30-70 band.
+       - Pane 3: Dedicated MACD (12, 26, 9) sub-pane with histogram & signal line.
+     - **Bybit Linear Perpetual Symbol Mapping:** Real-time Bybit WebSocket feed mapped to `BYBIT:BTCUSDT.P`, `ETHUSDT.P`, `SOLUSDT.P`, `DOGEUSDT.P`, `SUIUSDT.P`, and `BYBIT:XAUUSDT.P`.
+  2. **Active Position Banner:**
+     - High-visibility banner above the chart displaying live Entry, TP, SL, and floating PnL for the selected asset.
+  3. **Backend Live Broker Link Fix:**
+     - Direct linkage to `trader-broker/ticket.py` BybitBroker instance, resolving the $0.00 display issue and restoring real-time $1,254.96 USDT equity and active positions.
+
+---
+
 ## 📌 [Phase 5] — November 14, 2026 (09:40 PM BST)
 ### 🎯 Focus: Pro Right-Sidebar Terminal Layout, Multi-Timeframe Chart & "Best 3" Gold Engine
 
