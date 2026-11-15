@@ -86,7 +86,9 @@ class AutonomousTradingBot:
         dry_run: bool = False,
         logger: logging.Logger = None
     ):
-        self.symbols = [s.strip().upper() for s in symbols if s.strip()]
+        # Strict Symbol Whitelist & Blacklist Guard (Strictly bans 1000PEPEUSDT)
+        BANNED_SYMBOLS = {"1000PEPEUSDT", "PEPEUSDT"}
+        self.symbols = [s.strip().upper() for s in symbols if s.strip() and s.strip().upper() not in BANNED_SYMBOLS]
         self.timeframe = str(timeframe)
         self.mode = mode.lower()
         self.is_testnet = (self.mode == "testnet")
@@ -425,7 +427,10 @@ class AutonomousTradingBot:
 def parse_args():
     load_dotenv()
     default_mode = "testnet" if os.getenv("BYBIT_TESTNET", "False").strip().lower() in ("true", "1", "yes") else "demo"
-    default_symbols = os.getenv("TRADING_SYMBOLS", "BTCUSDT,ETHUSDT,XAUUSDT")
+    raw_symbols = os.getenv("TRADING_SYMBOLS", "BTCUSDT,ETHUSDT,SOLUSDT,SUIUSDT,DOGEUSDT,XAUUSDT")
+    banned = {"1000PEPEUSDT", "PEPEUSDT"}
+    clean_syms = [s.strip().upper() for s in raw_symbols.split(",") if s.strip() and s.strip().upper() not in banned]
+    default_symbols = ",".join(clean_syms)
     default_tf = os.getenv("TIMEFRAME", "15")
     default_risk = float(os.getenv("MAX_CAPITAL_RISK_PERCENT", "2.0"))
     default_lev = int(os.getenv("DEFAULT_LEVERAGE", "5"))

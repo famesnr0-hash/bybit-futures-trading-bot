@@ -4,6 +4,22 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 12] — November 15, 2026 (10:20 PM BST)
+### 🎯 Focus: Permanent Code-Level Hard Blacklist for 1000PEPEUSDT & Immediate Position Closure
+
+* **User Problem & Root Cause:**
+  - `#1000PEPEUSDT` appeared in Live Open Positions table after being previously removed.
+  - **Root Cause Identified:** Although `1000PEPEUSDT` was excluded from git and `render.yaml`, Render Cloud's web dashboard environment settings retained the legacy `TRADING_SYMBOLS` string from initial service creation. At 16:00 UTC (10:00 PM BST), the cloud process read that legacy env variable and placed a short order.
+* **Modifications Implemented:**
+  1. **Permanent Code-Level Hard Blacklist:**
+     - Injected `BANNED_SYMBOLS = {"1000PEPEUSDT", "PEPEUSDT"}` directly into `auto_bot.py` (`AutonomousTradingBot.__init__` and `parse_args`).
+     - Even if any environment variable or external config specifies PEPE, the engine automatically filters and discards it permanently.
+  2. **Closed Stale Position:**
+     - Immediately closed the open 238,700 `1000PEPEUSDT` position via Bybit V5 API (`reduceOnly=True`).
+     - Live positions now strictly contain legitimate approved symbols (e.g. current running `BTCUSDT` short trade in profit).
+
+---
+
 ## 📌 [Phase 11] — November 15, 2026 (10:05 PM BST)
 ### 🎯 Focus: StockNow Pro 4-Pane Terminal (Candles + EMA20 + Live Trade Markers, Volume 20 SMA, RSI 14 Sub-Pane, and MACD 12,26,9)
 
