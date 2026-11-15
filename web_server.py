@@ -22,6 +22,7 @@ import csv
 import io
 import urllib.request
 from datetime import datetime, timezone
+from collections import defaultdict
 from fastapi import FastAPI, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
@@ -108,7 +109,7 @@ def get_dashboard_data():
         positions = broker.get_positions()
         closed_trades = []
         try:
-            resp = broker.session.get_closed_pnl(category="linear", limit=50)
+            resp = broker.session.get_closed_pnl(category="linear", limit=100)
             closed_trades = resp.get("result", {}).get("list", [])
         except Exception as ce:
             print(f"Error fetching closed trades: {ce}", file=sys.stderr)
@@ -272,6 +273,47 @@ def download_journal():
     )
 
 
+@app.get("/download-daily-ledger")
+def download_daily_ledger():
+    """Direct one-click download of Day-Wise Ledger summary as CSV."""
+    data = get_dashboard_data()
+    closed = data.get("closed_trades", [])
+
+    daily_groups = defaultdict(list)
+    for t in closed:
+        ts = int(t.get("updatedTime", 0)) / 1000
+        d_key = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d") if ts else "Unknown"
+        daily_groups[d_key].append(t)
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "Date", "Total_Trades", "TP_Count", "SL_Count", "BE_Count",
+        "Gross_Inflow_USDT", "Gross_Outflow_USDT", "Net_PnL_USDT"
+    ])
+
+    for d_str in sorted(daily_groups.keys(), reverse=True):
+        d_trades = daily_groups[d_str]
+        tp_cnt = sum(1 for t in d_trades if float(t.get("closedPnl", 0)) > 1.5)
+        sl_cnt = sum(1 for t in d_trades if float(t.get("closedPnl", 0)) < -1.5)
+        be_cnt = sum(1 for t in d_trades if -1.5 <= float(t.get("closedPnl", 0)) <= 1.5)
+        gw = sum(float(t.get("closedPnl", 0)) for t in d_trades if float(t.get("closedPnl", 0)) > 0)
+        gl = sum(abs(float(t.get("closedPnl", 0))) for t in d_trades if float(t.get("closedPnl", 0)) < 0)
+        net_pnl = gw - gl
+        writer.writerow([
+            d_str, len(d_trades), tp_cnt, sl_cnt, be_cnt,
+            f"{gw:.2f}", f"{gl:.2f}", f"{net_pnl:.2f}"
+        ])
+
+    csv_content = output.getvalue()
+    filename = f"bybit_daily_ledger_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
+
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 @app.get("/journal", response_class=HTMLResponse)
 def index():
@@ -352,31 +394,91 @@ def index():
             </tr>
             """
 
-    # 2. Build Closed Trades Table
+    # 2. Build Day-Wise Ledger & Categorized Closed Trades
+    daily_groups = defaultdict(list)
+    for t in closed_trades:
+        ts = int(t.get("updatedTime", 0)) / 1000
+        d_key = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d") if ts else "Unknown"
+        daily_groups[d_key].append(t)
+
+    all_tp = all_sl = all_be = 0
+    all_gw = all_gl = 0.0
+    daily_ledger_rows_html = ""
+
+    if not daily_groups:
+        daily_ledger_rows_html = "<tr><td colspan='7' style='text-align:center; padding:16px; color:#94a3b8;'>No daily trading data available yet.</td></tr>"
+    else:
+        for d_str in sorted(daily_groups.keys(), reverse=True):
+            d_trades = daily_groups[d_str]
+            tp_cnt = sum(1 for t in d_trades if float(t.get("closedPnl", 0)) > 1.5)
+            sl_cnt = sum(1 for t in d_trades if float(t.get("closedPnl", 0)) < -1.5)
+            be_cnt = sum(1 for t in d_trades if -1.5 <= float(t.get("closedPnl", 0)) <= 1.5)
+            gw = sum(float(t.get("closedPnl", 0)) for t in d_trades if float(t.get("closedPnl", 0)) > 0)
+            gl = sum(abs(float(t.get("closedPnl", 0))) for t in d_trades if float(t.get("closedPnl", 0)) < 0)
+            net_pnl = gw - gl
+            all_tp += tp_cnt
+            all_sl += sl_cnt
+            all_be += be_cnt
+            all_gw += gw
+            all_gl += gl
+
+            net_color = "#34d399" if net_pnl >= 0 else "#ef4444"
+            day_badge = f"<span style='background:{'#065f46' if net_pnl>=0 else '#7f1d1d'}; color:{'#34d399' if net_pnl>=0 else '#f87171'}; padding:2px 5px; border-radius:3px; font-weight:700; font-size:10px;'>{'PROFIT' if net_pnl>=0 else 'LOSS'}</span>"
+
+            try:
+                display_date = datetime.strptime(d_str, "%Y-%m-%d").strftime("%b %d")
+            except:
+                display_date = d_str
+
+            daily_ledger_rows_html += f"""
+            <tr style="border-bottom: 1px solid #1e293b;">
+                <td style="font-weight:700; color:#f8fafc; font-size:11px; white-space:nowrap;">{display_date}</td>
+                <td style="text-align:center; font-weight:600; color:#94a3b8; font-size:11px;">{len(d_trades)}</td>
+                <td style="text-align:center; font-size:10.5px; white-space:nowrap;">
+                    <span style="color:#34d399; font-weight:700;">{tp_cnt} TP</span> / 
+                    <span style="color:#ef4444; font-weight:700;">{sl_cnt} SL</span> / 
+                    <span style="color:#94a3b8; font-weight:600;">{be_cnt} BE</span>
+                </td>
+                <td style="color:#34d399; font-size:10.5px; text-align:right; font-weight:600;">+${gw:,.2f}</td>
+                <td style="color:#ef4444; font-size:10.5px; text-align:right; font-weight:600;">-${gl:,.2f}</td>
+                <td style="color:{net_color}; font-size:11px; text-align:right; font-weight:800;">{net_pnl:+,.2f}</td>
+                <td style="text-align:center;">{day_badge}</td>
+            </tr>
+            """
+
+    all_net_pnl = all_gw - all_gl
+    all_net_color = "#34d399" if all_net_pnl >= 0 else "#ef4444"
+    all_trades_count = len(closed_trades)
+
+    # 3. Build Individual Closed Trades Table
     closed_rows_html = ""
     if not closed_trades:
-        closed_rows_html = "<tr><td colspan='8' style='text-align:center; padding: 18px; color: #94a3b8;'>No closed trades recorded yet.</td></tr>"
+        closed_rows_html = "<tr><td colspan='6' style='text-align:center; padding: 18px; color: #94a3b8;'>No closed trades recorded yet.</td></tr>"
     else:
-        for t in closed_trades[:25]:
+        for t in closed_trades[:40]:
             ts = int(t.get("updatedTime", 0)) / 1000
             dt_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%m-%d %H:%M") if ts else "-"
             side = t.get("side", "").upper()
             is_buy = side in ("BUY", "LONG")
-            side_badge = f"<span style='background:{'#065f46' if is_buy else '#7f1d1d'}; color:{'#34d399' if is_buy else '#f87171'}; padding:2px 5px; border-radius:3px; font-size:11px;'>{side}</span>"
+            side_badge = f"<span style='background:{'#065f46' if is_buy else '#7f1d1d'}; color:{'#34d399' if is_buy else '#f87171'}; padding:2px 5px; border-radius:3px; font-size:10px; font-weight:700;'>{side}</span>"
             pnl = float(t.get("closedPnl", 0))
-            pnl_color = "#10b981" if pnl > 0 else "#ef4444"
-            status_badge = "<span style='background:#065f46; color:#34d399; padding:2px 5px; border-radius:3px; font-weight:700; font-size:10px;'>WIN</span>" if pnl > 0 else "<span style='background:#7f1d1d; color:#f87171; padding:2px 5px; border-radius:3px; font-weight:700; font-size:10px;'>LOSS</span>"
+            pnl_color = "#34d399" if pnl > 0 else "#ef4444"
+
+            if pnl > 1.5:
+                tag = "<span style='background:#065f46; color:#34d399; padding:2px 5px; border-radius:3px; font-weight:800; font-size:10px;'>🟢 TP</span>"
+            elif pnl < -1.5:
+                tag = "<span style='background:#7f1d1d; color:#f87171; padding:2px 5px; border-radius:3px; font-weight:800; font-size:10px;'>🔴 SL</span>"
+            else:
+                tag = "<span style='background:#1e293b; color:#94a3b8; padding:2px 5px; border-radius:3px; font-weight:800; font-size:10px; border:1px solid #334155;'>⚪ BE</span>"
 
             closed_rows_html += f"""
             <tr>
-                <td style='color:#94a3b8; font-size:11px;'>{dt_str}</td>
-                <td><strong>#{t.get('symbol')}</strong></td>
+                <td style='color:#94a3b8; font-size:10.5px; white-space:nowrap;'>{dt_str}</td>
+                <td><strong style='color:#38bdf8;'>#{t.get('symbol')}</strong></td>
                 <td>{side_badge}</td>
-                <td>{t.get('closedSize')}</td>
-                <td>${float(t.get('avgEntryPrice', 0)):,.2f}</td>
-                <td>${float(t.get('avgExitPrice', 0)):,.2f}</td>
-                <td style='color:{pnl_color}; font-weight:bold;'>{pnl:+,.2f}</td>
-                <td>{status_badge}</td>
+                <td style='font-size:11px;'>{t.get('closedSize')}</td>
+                <td style='color:{pnl_color}; font-weight:800; font-size:11px;'>{pnl:+,.2f}</td>
+                <td>{tag}</td>
             </tr>
             """
 
@@ -816,31 +918,80 @@ def index():
                     </div>
                 </div>
 
-                <!-- TAB 6: TRADING JOURNAL & CLOSED HISTORY -->
+                <!-- TAB 6: TRADING JOURNAL & DAY-WISE LEDGER -->
                 <div id="tab_pane_journal" class="tab-pane" style="display:none;">
-                    <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">📖 Trading Journal</div>
-                    <div style="display:flex; gap:6px; margin-bottom:8px;">
-                        <a href="/download-journal" class="btn" style="flex:1; padding:5px 8px; font-size:11px;">📥 Closed CSV</a>
-                        <a href="/download-executions" class="btn btn-outline" style="flex:1; padding:5px 8px; font-size:11px;">📜 Fills CSV</a>
+                    <div style="font-size:14px; font-weight:800; color:#f8fafc; margin-bottom:8px;">📖 Journal & Daily Ledger</div>
+                    
+                    <!-- Action Download Buttons -->
+                    <div style="display:flex; gap:5px; margin-bottom:8px;">
+                        <a href="/download-daily-ledger" class="btn" style="flex:1; padding:5px 6px; font-size:10.5px;">📅 Ledger CSV</a>
+                        <a href="/download-journal" class="btn btn-outline" style="flex:1; padding:5px 6px; font-size:10.5px;">📥 Trades CSV</a>
+                        <a href="/download-executions" class="btn btn-outline" style="flex:1; padding:5px 6px; font-size:10.5px;">📜 Fills CSV</a>
                     </div>
-                    <div style="overflow-x:auto;">
-                        <table style="margin:0; font-size:11px;">
-                            <thead>
-                                <tr>
-                                    <th>Time</th>
-                                    <th>Coin</th>
-                                    <th>Side</th>
-                                    <th>Size</th>
-                                    <th>Entry</th>
-                                    <th>Exit</th>
-                                    <th>PnL</th>
-                                    <th>Res</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {closed_rows_html}
-                            </tbody>
-                        </table>
+
+                    <!-- Sub-view Segmented Switcher: Daily Ledger vs Individual Trades -->
+                    <div class="segmented-control" style="margin-bottom:8px;">
+                        <button id="btn_journal_ledger" class="segment-btn active" onclick="switchJournalSubView('ledger')">📅 Daily Ledger</button>
+                        <button id="btn_journal_history" class="segment-btn" onclick="switchJournalSubView('history')">📜 Trade History</button>
+                    </div>
+
+                    <!-- VIEW 1: DAILY LEDGER -->
+                    <div id="journal_sub_ledger">
+                        <!-- All-time Summary Banner -->
+                        <div class="panel-card" style="margin-bottom:8px; padding:10px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                                <span style="font-size:11px; font-weight:700; color:#94a3b8; text-transform:uppercase;">All-Time Aggregate</span>
+                                <span style="font-size:12px; font-weight:800; color:{all_net_color};">{all_net_pnl:+,.2f} USDT</span>
+                            </div>
+                            <div style="font-size:11px; color:#f8fafc; font-weight:600; display:flex; justify-content:space-between;">
+                                <span>{all_trades_count} Trades</span>
+                                <span><span style="color:#34d399;">{all_tp} TP</span> • <span style="color:#ef4444;">{all_sl} SL</span> • <span style="color:#94a3b8;">{all_be} BE</span></span>
+                            </div>
+                            <div style="display:flex; justify-content:space-between; margin-top:5px; font-size:10.5px; border-top:1px solid #1e293b; padding-top:4px;">
+                                <span style="color:#34d399; font-weight:600;">+Inflow: +${all_gw:,.2f}</span>
+                                <span style="color:#ef4444; font-weight:600;">-Outflow: -${all_gl:,.2f}</span>
+                            </div>
+                        </div>
+
+                        <!-- Daily Ledger Table -->
+                        <div style="overflow-x:auto;">
+                            <table style="margin:0; font-size:11px;">
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th style="text-align:center;">Trd</th>
+                                        <th style="text-align:center;">TP / SL / BE</th>
+                                        <th style="text-align:right;">+Inflow</th>
+                                        <th style="text-align:right;">-Outflow</th>
+                                        <th style="text-align:right;">Net PnL</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {daily_ledger_rows_html}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- VIEW 2: INDIVIDUAL TRADES -->
+                    <div id="journal_sub_history" style="display:none;">
+                        <div style="overflow-x:auto;">
+                            <table style="margin:0; font-size:11px;">
+                                <thead>
+                                    <tr>
+                                        <th>Time</th>
+                                        <th>Coin</th>
+                                        <th>Side</th>
+                                        <th>Size</th>
+                                        <th>PnL</th>
+                                        <th>Result</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {closed_rows_html}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 
@@ -1239,6 +1390,26 @@ def index():
                     totalCard.style.display = "block";
                     btnTotal.classList.add("active");
                     btnToday.classList.remove("active");
+                }}
+            }}
+
+            /* Journal Sub-View Toggle (Daily Ledger vs Trade History) */
+            function switchJournalSubView(viewType) {{
+                var ledgerView = document.getElementById("journal_sub_ledger");
+                var historyView = document.getElementById("journal_sub_history");
+                var btnLedger = document.getElementById("btn_journal_ledger");
+                var btnHistory = document.getElementById("btn_journal_history");
+
+                if (viewType === 'ledger') {{
+                    if (ledgerView) ledgerView.style.display = "block";
+                    if (historyView) historyView.style.display = "none";
+                    if (btnLedger) btnLedger.classList.add("active");
+                    if (btnHistory) btnHistory.classList.remove("active");
+                }} else {{
+                    if (ledgerView) ledgerView.style.display = "none";
+                    if (historyView) historyView.style.display = "block";
+                    if (btnHistory) btnHistory.classList.add("active");
+                    if (btnLedger) btnLedger.classList.remove("active");
                 }}
             }}
 

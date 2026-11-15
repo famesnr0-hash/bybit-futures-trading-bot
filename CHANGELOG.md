@@ -4,6 +4,40 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 10] — November 15, 2026 (09:20 PM BST)
+### 🎯 Focus: Day-Wise Ledger, TP/SL/BE Outcome Breakdown, Gross Inflow/Outflow Metrics & Dedicated Ledger CSV Export
+
+* **User Problem & Requirements:**
+  - Flat trade lists make it difficult to track daily performance consistency, win/loss patterns, and risk-to-reward dynamics.
+  - User requested: **"information barano uchit total trade sl koyta tp koyta BE koyat & kontay koto ashlo koto gelo"**
+  - Needed a professional Day-Wise Ledger categorizing every closed trade into Take Profit (🟢 TP), Stop Loss (🔴 SL), and Break-Even (⚪ BE), with gross inflows (কত আসলো) and gross outflows (কত গেলো).
+  - Strict preservation constraint: Maintain all existing Phase 9 features (Option 1 on-chart lines, EMA20, RSI subpane, slide-over drawer, $1,000 baseline, open positions table).
+
+* **Modifications Implemented:**
+  1. **Comprehensive Day-Wise Ledger (`daily_ledger_rows_html`):**
+     - Grouped closed trades by calendar date (UTC) from live Bybit V5 records.
+     - Tracks:
+       - **Date:** Formatted human-readable date (e.g. Nov 15, Nov 14, Nov 13...).
+       - **Total Trades:** Count of trades executed on that specific date.
+       - **TP / SL / BE Breakdown:** Exact counts of Take Profit hits (`pnl > 1.5 USDT`), Stop Loss hits (`pnl < -1.5 USDT`), and Break-Even exits (`-1.5 <= pnl <= 1.5 USDT`).
+       - **Gross Inflow (কত আসলো):** Sum of positive PnL gains (`+$888.84 USDT` all-time).
+       - **Gross Outflow (কত গেলো):** Sum of negative PnL losses (`-$732.21 USDT` all-time).
+       - **Net Daily PnL:** Clear color-coded net return with `PROFIT` (Green) or `LOSS` (Red) day badges.
+  2. **Segmented Sub-View Switcher in Tab 6 (📖 Journal):**
+     - Added `[ 📅 Daily Ledger ]` and `[ 📜 Trade History ]` toggle buttons.
+     - Allows instant toggling between aggregated daily performance and individual trade-by-trade breakdown without cluttering the screen.
+     - Displays an all-time aggregate summary card at the top of the ledger view.
+  3. **Enhanced Individual Trades Table:**
+     - Added distinct outcome badges: `🟢 TP`, `🔴 SL`, and `⚪ BE`.
+     - Displays exact net PnL per trade with clear green/red highlighting.
+  4. **New Dedicated CSV Export Endpoint (`/download-daily-ledger`):**
+     - Added `[ 📅 Ledger CSV ]` button for one-click download of the complete Day-Wise Ledger summary.
+     - Alongside existing `[ 📥 Trades CSV ]` and `[ 📜 Fills CSV ]` buttons.
+  5. **Maintained Full System Stability & Baseline:**
+     - Preserved `$1,000.00 USDT` base capital benchmark and all other 5 tabs.
+
+---
+
 ## 📌 [Phase 9] — November 15, 2026 (02:12 AM BST)
 ### 🎯 Focus: Option 1 Live On-Chart Trade Markers (Entry/TP/SL), EMA20, RSI Sub-Pane, BTC & Gold Range Slider Cards, and Full Tab Preservation
 
