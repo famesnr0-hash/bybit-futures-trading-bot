@@ -4,6 +4,30 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 11] — November 15, 2026 (10:05 PM BST)
+### 🎯 Focus: StockNow Pro 4-Pane Terminal (Candles + EMA20 + Live Trade Markers, Volume 20 SMA, RSI 14 Sub-Pane, and MACD 12,26,9)
+
+* **User Problem & Requirements:**
+  - User requested chart modification referencing the StockNow DSEX professional technical analysis terminal layout.
+  - Needed a clean multi-pane charting terminal separating price action, volume dynamics, momentum (RSI), and trend convergence/divergence (MACD).
+  - Strict preservation constraint: **"ager ki so nosto koiro na r update gula registry te likhe raikho"** — preserve all 6 drawer tabs, live on-chart trade lines (🔵 Entry, 🟢 TP, 🔴 SL), open positions table, Day-Wise Ledger, and $1,000 baseline.
+
+* **Modifications Implemented:**
+  1. **StockNow Pro 4-Pane Architecture (780px Height):**
+     - **Pane 1 (Top 45%):** Clean Candlesticks + 20-period EMA overlay (Cyan) + Live Bybit Trade Markers (🔵 Solid Entry, 🟢 Dashed TP, 🔴 Dashed SL) on candles.
+     - **Pane 2 (Mid-Top 15%):** Clean Volume Histogram (Transparent Green/Red bars) with Volume 20 SMA line (Teal `#06b6d4`).
+     - **Pane 3 (Mid-Bottom 15%):** RSI (14) Sub-Pane (Purple line `#a855f7`) with 70 Overbought and 30 Oversold dashed boundary levels.
+     - **Pane 4 (Bottom 15%):** MACD (12, 26, 9) Sub-Pane with Zero reference line, MACD Line (`#38bdf8`), Signal Line (`#f97316`), and green/red centered Histogram bars.
+  2. **Unified Crosshair & Legend Synchronization:**
+     - Crosshair hover dynamically displays all 4 panes in real time: `O, H, L, C, Change %, Volume, RSI (14), MACD (12,26,9)`.
+     - Completely zero cross-origin barriers, running at 60fps on Lightweight Charts canvas.
+  3. **Full Preservation:**
+     - Preserved Slide-Over Drawer with `[ ◨ Show Sidebar ]` / `[ ◨ Hide Sidebar ]` toggle.
+     - Preserved all 6 dedicated tabs: Portfolio (Today vs Total), Active Trade, Watchlist, Bot Engine, BTC & Gold Stats, and Trading Journal (Daily Ledger + CSVs).
+     - Preserved Live Open Positions table and $1,000 baseline.
+
+---
+
 ## 📌 [Phase 10] — November 15, 2026 (09:20 PM BST)
 ### 🎯 Focus: Day-Wise Ledger, TP/SL/BE Outcome Breakdown, Gross Inflow/Outflow Metrics & Dedicated Ledger CSV Export
 

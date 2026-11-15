@@ -632,7 +632,7 @@ def index():
             .marker-legend-bar {{ display: flex; gap: 12px; font-size: 11.5px; color: #94a3b8; margin-bottom: 6px; flex-wrap: wrap; align-items: center; }}
             .legend-tag {{ display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }}
             .dot {{ width: 8px; height: 8px; border-radius: 50%; display: inline-block; }}
-            .chart-wrapper {{ height: 700px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937; position: relative; }}
+            .chart-wrapper {{ height: 780px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937; position: relative; }}
 
             /* Cards & Panels */
             .panel-card {{ background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 12px; }}
@@ -719,11 +719,13 @@ def index():
                     </div>
 
                     <div class="marker-legend-bar">
-                        <span class="legend-tag"><span class="dot" style="background:#38bdf8;"></span> 🔵 Entry Price Line</span>
+                        <span class="legend-tag"><span class="dot" style="background:#38bdf8;"></span> 🔵 Entry</span>
                         <span class="legend-tag"><span class="dot" style="background:#10b981;"></span> 🟢 Take Profit (TP)</span>
                         <span class="legend-tag"><span class="dot" style="background:#ef4444;"></span> 🔴 Stop Loss (SL)</span>
                         <span class="legend-tag"><span class="dot" style="background:#0284c7;"></span> 🔷 EMA (20)</span>
-                        <span class="legend-tag"><span class="dot" style="background:#a855f7;"></span> 🟣 RSI (14) Sub-Pane</span>
+                        <span class="legend-tag"><span class="dot" style="background:#06b6d4;"></span> 📊 Vol (20 SMA)</span>
+                        <span class="legend-tag"><span class="dot" style="background:#a855f7;"></span> 🟣 RSI (14)</span>
+                        <span class="legend-tag"><span class="dot" style="background:#f97316;"></span> ⚡ MACD (12,26,9)</span>
                     </div>
 
                     <div class="chart-wrapper" id="lw_chart_container"></div>
@@ -1031,7 +1033,12 @@ def index():
             var chartInstance = null;
             var candleSeries = null;
             var maSeries = null;
+            var volSeries = null;
+            var volSmaSeries = null;
             var rsiSeries = null;
+            var macdHistSeries = null;
+            var macdLineSeries = null;
+            var macdSigSeries = null;
             var entryLine = null;
             var tpLine = null;
             var slLine = null;
@@ -1050,6 +1057,31 @@ def index():
                     emaArray.push({{ time: candles[i].time, value: ema }});
                 }}
                 return emaArray;
+            }}
+
+            function calculateVolumeSeries(candles) {{
+                if (!candles || candles.length === 0) return {{ volBars: [], volSma: [] }};
+                var volBars = [];
+                var volSma = [];
+                var period = 20;
+                var runningVol = 0;
+                for (var i = 0; i < candles.length; i++) {{
+                    var c = candles[i];
+                    var isUp = c.close >= c.open;
+                    volBars.push({{
+                        time: c.time,
+                        value: c.volume,
+                        color: isUp ? 'rgba(16, 185, 129, 0.55)' : 'rgba(239, 68, 68, 0.55)'
+                    }});
+                    runningVol += c.volume;
+                    if (i >= period) {{
+                        runningVol -= candles[i - period].volume;
+                        volSma.push({{ time: c.time, value: runningVol / period }});
+                    }} else {{
+                        volSma.push({{ time: c.time, value: runningVol / (i + 1) }});
+                    }}
+                }}
+                return {{ volBars: volBars, volSma: volSma }};
             }}
 
             function calculateRSI(candles, period) {{
@@ -1079,20 +1111,53 @@ def index():
                 return rsiArray;
             }}
 
+            function calculateMACD(candles) {{
+                if (!candles || candles.length < 26) return {{ macd: [], signal: [], hist: [] }};
+                var ema12 = calculateEMA(candles, 12);
+                var ema26 = calculateEMA(candles, 26);
+                var macdLine = [];
+                for (var i = 0; i < candles.length; i++) {{
+                    if (i < 25) continue;
+                    var diff = ema12[i].value - ema26[i].value;
+                    macdLine.push({{ time: candles[i].time, value: diff }});
+                }}
+                var k = 2 / (9 + 1);
+                var signalLine = [];
+                var histBars = [];
+                if (macdLine.length > 0) {{
+                    var sigEma = macdLine[0].value;
+                    for (var j = 0; j < macdLine.length; j++) {{
+                        if (j < 9) {{
+                            sigEma = (sigEma * j + macdLine[j].value) / (j + 1);
+                        }} else {{
+                            sigEma = macdLine[j].value * k + sigEma * (1 - k);
+                        }}
+                        signalLine.push({{ time: macdLine[j].time, value: sigEma }});
+                        var h = macdLine[j].value - sigEma;
+                        histBars.push({{
+                            time: macdLine[j].time,
+                            value: h,
+                            color: h >= 0 ? 'rgba(16, 185, 129, 0.7)' : 'rgba(239, 68, 68, 0.7)'
+                        }});
+                    }}
+                }}
+                return {{ macd: macdLine, signal: signalLine, hist: histBars }};
+            }}
+
             function initChart() {{
                 var container = document.getElementById("lw_chart_container");
                 container.innerHTML = "";
 
                 chartInstance = LightweightCharts.createChart(container, {{
                     width: container.clientWidth,
-                    height: 700,
+                    height: 780,
                     layout: {{
                         background: {{ type: "solid", color: "#111827" }},
                         textColor: "#94a3b8",
                     }},
                     grid: {{
-                        vertLines: {{ color: "rgba(30, 41, 59, 0.4)" }},
-                        horzLines: {{ color: "rgba(30, 41, 59, 0.4)" }},
+                        vertLines: {{ color: "rgba(30, 41, 59, 0.35)" }},
+                        horzLines: {{ color: "rgba(30, 41, 59, 0.35)" }},
                     }},
                     crosshair: {{
                         mode: LightweightCharts.CrosshairMode.Normal,
@@ -1100,8 +1165,8 @@ def index():
                     rightPriceScale: {{
                         borderColor: "#334155",
                         scaleMargins: {{
-                            top: 0.08,
-                            bottom: 0.28,
+                            top: 0.03,
+                            bottom: 0.52,
                         }},
                     }},
                     timeScale: {{
@@ -1111,7 +1176,7 @@ def index():
                     }},
                 }});
 
-                // 1. Candlestick Series
+                // 1. Candlestick Series (Pane 1: Top 45%)
                 candleSeries = chartInstance.addCandlestickSeries({{
                     upColor: "#10b981",
                     downColor: "#ef4444",
@@ -1127,7 +1192,24 @@ def index():
                     priceScaleId: "right",
                 }});
 
-                // 3. RSI (14) Dedicated Sub-Pane at Bottom 25%
+                // 3. Volume Histogram & SMA (Pane 2: Mid-top 15%)
+                volSeries = chartInstance.addHistogramSeries({{
+                    priceScaleId: "vol_scale",
+                    priceFormat: {{ type: 'volume' }},
+                }});
+                volSmaSeries = chartInstance.addLineSeries({{
+                    color: "#06b6d4",
+                    lineWidth: 1.5,
+                    priceScaleId: "vol_scale",
+                }});
+                chartInstance.priceScale("vol_scale").applyOptions({{
+                    scaleMargins: {{
+                        top: 0.50,
+                        bottom: 0.35,
+                    }},
+                }});
+
+                // 4. RSI (14) Dedicated Sub-Pane (Pane 3: Mid-bottom 15%)
                 rsiSeries = chartInstance.addLineSeries({{
                     color: "#a855f7",
                     lineWidth: 2,
@@ -1135,33 +1217,66 @@ def index():
                 }});
                 chartInstance.priceScale("rsi_scale").applyOptions({{
                     scaleMargins: {{
-                        top: 0.78,
-                        bottom: 0.02,
+                        top: 0.67,
+                        bottom: 0.18,
                     }},
                 }});
 
                 // RSI Reference Lines (70 Overbought, 30 Oversold)
                 rsiSeries.createPriceLine({{
                     price: 70,
-                    color: "rgba(239, 68, 68, 0.5)",
+                    color: "rgba(239, 68, 68, 0.6)",
                     lineWidth: 1,
                     lineStyle: LightweightCharts.LineStyle.Dashed,
-                    axisLabelVisible: false,
+                    axisLabelVisible: true,
+                    title: "70 OB",
                 }});
                 rsiSeries.createPriceLine({{
                     price: 30,
-                    color: "rgba(16, 185, 129, 0.5)",
+                    color: "rgba(16, 185, 129, 0.6)",
                     lineWidth: 1,
                     lineStyle: LightweightCharts.LineStyle.Dashed,
+                    axisLabelVisible: true,
+                    title: "30 OS",
+                }});
+
+                // 5. MACD Sub-Pane (Pane 4: Bottom 15%)
+                macdHistSeries = chartInstance.addHistogramSeries({{
+                    priceScaleId: "macd_scale",
+                }});
+                macdLineSeries = chartInstance.addLineSeries({{
+                    color: "#38bdf8",
+                    lineWidth: 1.5,
+                    priceScaleId: "macd_scale",
+                }});
+                macdSigSeries = chartInstance.addLineSeries({{
+                    color: "#f97316",
+                    lineWidth: 1.5,
+                    priceScaleId: "macd_scale",
+                }});
+                chartInstance.priceScale("macd_scale").applyOptions({{
+                    scaleMargins: {{
+                        top: 0.84,
+                        bottom: 0.02,
+                    }},
+                }});
+                macdLineSeries.createPriceLine({{
+                    price: 0,
+                    color: "rgba(148, 163, 184, 0.35)",
+                    lineWidth: 1,
+                    lineStyle: LightweightCharts.LineStyle.Solid,
                     axisLabelVisible: false,
                 }});
 
-                // Live Crosshair OHLC Legend
+                // Live Crosshair OHLC Legend (Shows O, H, L, C, Vol, RSI, MACD on Hover)
                 chartInstance.subscribeCrosshairMove(function(param) {{
                     var legendEl = document.getElementById("ohlc_legend");
                     if (!legendEl) return;
                     if (!param || !param.time || !param.seriesPrices) return;
                     var price = param.seriesPrices.get(candleSeries);
+                    var vol = param.seriesPrices.get(volSeries);
+                    var rsi = param.seriesPrices.get(rsiSeries);
+                    var macd = param.seriesPrices.get(macdLineSeries);
                     if (price) {{
                         var o = Number(price.open).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
                         var h = Number(price.high).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
@@ -1170,8 +1285,13 @@ def index():
                         var diff = price.close - price.open;
                         var chg = (((diff) / price.open) * 100).toFixed(2);
                         var chgColor = diff >= 0 ? '#34d399' : '#f87171';
-                        legendEl.innerHTML = '<b>O:</b> $' + o + ' | <b>H:</b> $' + h + ' | <b>L:</b> $' + l + ' | <b>C:</b> $' + c +
+
+                        var txt = '<b>O:</b> $' + o + ' | <b>H:</b> $' + h + ' | <b>L:</b> $' + l + ' | <b>C:</b> $' + c +
                             ' | <span style="color:' + chgColor + '; font-weight:700;">' + (diff >= 0 ? '+' : '') + chg + '%</span>';
+                        if (vol !== undefined) txt += ' | <span style="color:#06b6d4; font-weight:600;">Vol: ' + Number(vol).toLocaleString(undefined, {{maximumFractionDigits: 1}}) + '</span>';
+                        if (rsi !== undefined) txt += ' | <span style="color:#a855f7; font-weight:600;">RSI: ' + Number(rsi).toFixed(1) + '</span>';
+                        if (macd !== undefined) txt += ' | <span style="color:#38bdf8; font-weight:600;">MACD: ' + Number(macd).toFixed(2) + '</span>';
+                        legendEl.innerHTML = txt;
                     }}
                 }});
 
@@ -1202,9 +1322,19 @@ def index():
                         if (data.candles && data.candles.length > 0) {{
                             candleSeries.setData(data.candles);
 
-                            // Set Indicators
+                            // Set Indicators: EMA, Volume, RSI, MACD
                             maSeries.setData(calculateEMA(data.candles, 20));
+
+                            var vData = calculateVolumeSeries(data.candles);
+                            volSeries.setData(vData.volBars);
+                            volSmaSeries.setData(vData.volSma);
+
                             rsiSeries.setData(calculateRSI(data.candles, 14));
+
+                            var mData = calculateMACD(data.candles);
+                            macdHistSeries.setData(mData.hist);
+                            macdLineSeries.setData(mData.macd);
+                            macdSigSeries.setData(mData.signal);
 
                             // Remove existing trade marker lines
                             if (entryLine) {{ candleSeries.removePriceLine(entryLine); entryLine = null; }}
