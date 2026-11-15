@@ -632,7 +632,7 @@ def index():
             .marker-legend-bar {{ display: flex; gap: 12px; font-size: 11.5px; color: #94a3b8; margin-bottom: 6px; flex-wrap: wrap; align-items: center; }}
             .legend-tag {{ display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }}
             .dot {{ width: 8px; height: 8px; border-radius: 50%; display: inline-block; }}
-            .chart-wrapper {{ height: 780px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937; position: relative; }}
+            .chart-wrapper {{ height: auto; min-height: 763px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937; position: relative; background: #111827; }}
 
             /* Cards & Panels */
             .panel-card {{ background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 12px; }}
@@ -1030,7 +1030,10 @@ def index():
             var activePositions = {pos_map_json};
             var currentSymbol = "BTCUSDT";
             var currentInterval = "15";
-            var chartInstance = null;
+            var chartCandles = null;
+            var chartVol = null;
+            var chartRsi = null;
+            var chartMacd = null;
             var candleSeries = null;
             var maSeries = null;
             var volSeries = null;
@@ -1146,38 +1149,56 @@ def index():
 
             function initChart() {{
                 var container = document.getElementById("lw_chart_container");
-                container.innerHTML = "";
+                if (!container) return;
+                container.innerHTML = `
+                    <div id="pane_candles_box" style="position:relative; width:100%; height:380px;">
+                        <div id="pane_candles" style="width:100%; height:100%;"></div>
+                    </div>
+                    <div id="pane_vol_box" style="position:relative; width:100%; height:110px; border-top:1px solid #1e293b;">
+                        <div style="position:absolute; top:4px; left:10px; font-size:11px; font-weight:700; color:#06b6d4; z-index:10; pointer-events:none; background:rgba(15,23,42,0.85); padding:1px 6px; border-radius:3px;">Volume (20 SMA)</div>
+                        <div id="pane_vol" style="width:100%; height:100%;"></div>
+                    </div>
+                    <div id="pane_rsi_box" style="position:relative; width:100%; height:110px; border-top:1px solid #1e293b;">
+                        <div style="position:absolute; top:4px; left:10px; font-size:11px; font-weight:700; color:#a855f7; z-index:10; pointer-events:none; background:rgba(15,23,42,0.85); padding:1px 6px; border-radius:3px;">RSI (14)</div>
+                        <div id="pane_rsi" style="width:100%; height:100%;"></div>
+                    </div>
+                    <div id="pane_macd_box" style="position:relative; width:100%; height:160px; border-top:1px solid #1e293b;">
+                        <div style="position:absolute; top:4px; left:10px; font-size:11px; font-weight:700; color:#38bdf8; z-index:10; pointer-events:none; background:rgba(15,23,42,0.85); padding:1px 6px; border-radius:3px;">MACD (12, 26, 9)</div>
+                        <div id="pane_macd" style="width:100%; height:100%;"></div>
+                    </div>
+                `;
 
-                chartInstance = LightweightCharts.createChart(container, {{
-                    width: container.clientWidth,
-                    height: 780,
-                    layout: {{
-                        background: {{ type: "solid", color: "#111827" }},
-                        textColor: "#94a3b8",
-                    }},
-                    grid: {{
-                        vertLines: {{ color: "rgba(30, 41, 59, 0.35)" }},
-                        horzLines: {{ color: "rgba(30, 41, 59, 0.35)" }},
-                    }},
-                    crosshair: {{
-                        mode: LightweightCharts.CrosshairMode.Normal,
-                    }},
+                var w = container.clientWidth || 1000;
+                var commonLayout = {{
+                    background: {{ type: "solid", color: "#111827" }},
+                    textColor: "#94a3b8",
+                }};
+                var commonGrid = {{
+                    vertLines: {{ color: "rgba(30, 41, 59, 0.35)" }},
+                    horzLines: {{ color: "rgba(30, 41, 59, 0.35)" }},
+                }};
+                var commonCrosshair = {{
+                    mode: LightweightCharts.CrosshairMode.Normal,
+                }};
+
+                // 1. Candlestick Chart (Top Pane: 380px)
+                chartCandles = LightweightCharts.createChart(document.getElementById("pane_candles"), {{
+                    width: w,
+                    height: 380,
+                    layout: commonLayout,
+                    grid: commonGrid,
+                    crosshair: commonCrosshair,
                     rightPriceScale: {{
                         borderColor: "#334155",
-                        scaleMargins: {{
-                            top: 0.03,
-                            bottom: 0.52,
-                        }},
+                        minimumWidth: 85,
+                        autoScale: true,
                     }},
                     timeScale: {{
-                        borderColor: "#334155",
-                        timeVisible: true,
-                        secondsVisible: false,
+                        visible: false,
                     }},
                 }});
 
-                // 1. Candlestick Series (Pane 1: Top 45%)
-                candleSeries = chartInstance.addCandlestickSeries({{
+                candleSeries = chartCandles.addCandlestickSeries({{
                     upColor: "#10b981",
                     downColor: "#ef4444",
                     borderVisible: false,
@@ -1185,47 +1206,69 @@ def index():
                     wickDownColor: "#ef4444",
                 }});
 
-                // 2. EMA (20) Line Overlay on Candles
-                maSeries = chartInstance.addLineSeries({{
-                    color: "#0284c7",
-                    lineWidth: 2,
-                    priceScaleId: "right",
+                maSeries = chartCandles.addLineSeries({{
+                    color: "#38bdf8",
+                    lineWidth: 1.5,
                 }});
 
-                // 3. Volume Histogram & SMA (Pane 2: Mid-top 15%)
-                volSeries = chartInstance.addHistogramSeries({{
-                    priceScaleId: "vol_scale",
+                // 2. Volume Chart (Sub-Pane 2: 110px)
+                chartVol = LightweightCharts.createChart(document.getElementById("pane_vol"), {{
+                    width: w,
+                    height: 110,
+                    layout: commonLayout,
+                    grid: commonGrid,
+                    crosshair: commonCrosshair,
+                    rightPriceScale: {{
+                        borderColor: "#334155",
+                        minimumWidth: 85,
+                        autoScale: true,
+                        scaleMargins: {{
+                            top: 0.15,
+                            bottom: 0.0,
+                        }},
+                    }},
+                    timeScale: {{
+                        visible: false,
+                    }},
+                }});
+
+                volSeries = chartVol.addHistogramSeries({{
                     priceFormat: {{ type: 'volume' }},
                 }});
-                volSmaSeries = chartInstance.addLineSeries({{
+                volSmaSeries = chartVol.addLineSeries({{
                     color: "#06b6d4",
                     lineWidth: 1.5,
-                    priceScaleId: "vol_scale",
                 }});
-                chartInstance.priceScale("vol_scale").applyOptions({{
-                    scaleMargins: {{
-                        top: 0.50,
-                        bottom: 0.35,
+
+                // 3. RSI Chart (Sub-Pane 3: 110px)
+                chartRsi = LightweightCharts.createChart(document.getElementById("pane_rsi"), {{
+                    width: w,
+                    height: 110,
+                    layout: commonLayout,
+                    grid: commonGrid,
+                    crosshair: commonCrosshair,
+                    rightPriceScale: {{
+                        borderColor: "#334155",
+                        minimumWidth: 85,
+                        autoScale: true,
+                        scaleMargins: {{
+                            top: 0.1,
+                            bottom: 0.1,
+                        }},
+                    }},
+                    timeScale: {{
+                        visible: false,
                     }},
                 }});
 
-                // 4. RSI (14) Dedicated Sub-Pane (Pane 3: Mid-bottom 15%)
-                rsiSeries = chartInstance.addLineSeries({{
+                rsiSeries = chartRsi.addLineSeries({{
                     color: "#a855f7",
                     lineWidth: 2,
-                    priceScaleId: "rsi_scale",
-                }});
-                chartInstance.priceScale("rsi_scale").applyOptions({{
-                    scaleMargins: {{
-                        top: 0.67,
-                        bottom: 0.18,
-                    }},
                 }});
 
-                // RSI Reference Lines (70 Overbought, 30 Oversold)
                 rsiSeries.createPriceLine({{
                     price: 70,
-                    color: "rgba(239, 68, 68, 0.6)",
+                    color: "rgba(239, 68, 68, 0.7)",
                     lineWidth: 1,
                     lineStyle: LightweightCharts.LineStyle.Dashed,
                     axisLabelVisible: true,
@@ -1233,32 +1276,45 @@ def index():
                 }});
                 rsiSeries.createPriceLine({{
                     price: 30,
-                    color: "rgba(16, 185, 129, 0.6)",
+                    color: "rgba(16, 185, 129, 0.7)",
                     lineWidth: 1,
                     lineStyle: LightweightCharts.LineStyle.Dashed,
                     axisLabelVisible: true,
                     title: "30 OS",
                 }});
 
-                // 5. MACD Sub-Pane (Pane 4: Bottom 15%)
-                macdHistSeries = chartInstance.addHistogramSeries({{
-                    priceScaleId: "macd_scale",
+                // 4. MACD Chart (Sub-Pane 4: 160px with bottom TimeScale)
+                chartMacd = LightweightCharts.createChart(document.getElementById("pane_macd"), {{
+                    width: w,
+                    height: 160,
+                    layout: commonLayout,
+                    grid: commonGrid,
+                    crosshair: commonCrosshair,
+                    rightPriceScale: {{
+                        borderColor: "#334155",
+                        minimumWidth: 85,
+                        autoScale: true,
+                        scaleMargins: {{
+                            top: 0.1,
+                            bottom: 0.1,
+                        }},
+                    }},
+                    timeScale: {{
+                        visible: true,
+                        borderColor: "#334155",
+                        timeVisible: true,
+                        secondsVisible: false,
+                    }},
                 }});
-                macdLineSeries = chartInstance.addLineSeries({{
+
+                macdHistSeries = chartMacd.addHistogramSeries({{}});
+                macdLineSeries = chartMacd.addLineSeries({{
                     color: "#38bdf8",
                     lineWidth: 1.5,
-                    priceScaleId: "macd_scale",
                 }});
-                macdSigSeries = chartInstance.addLineSeries({{
+                macdSigSeries = chartMacd.addLineSeries({{
                     color: "#f97316",
                     lineWidth: 1.5,
-                    priceScaleId: "macd_scale",
-                }});
-                chartInstance.priceScale("macd_scale").applyOptions({{
-                    scaleMargins: {{
-                        top: 0.84,
-                        bottom: 0.02,
-                    }},
                 }});
                 macdLineSeries.createPriceLine({{
                     price: 0,
@@ -1268,37 +1324,98 @@ def index():
                     axisLabelVisible: false,
                 }});
 
-                // Live Crosshair OHLC Legend (Shows O, H, L, C, Vol, RSI, MACD on Hover)
-                chartInstance.subscribeCrosshairMove(function(param) {{
-                    var legendEl = document.getElementById("ohlc_legend");
-                    if (!legendEl) return;
-                    if (!param || !param.time || !param.seriesPrices) return;
-                    var price = param.seriesPrices.get(candleSeries);
-                    var vol = param.seriesPrices.get(volSeries);
-                    var rsi = param.seriesPrices.get(rsiSeries);
-                    var macd = param.seriesPrices.get(macdLineSeries);
-                    if (price) {{
-                        var o = Number(price.open).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
-                        var h = Number(price.high).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
-                        var l = Number(price.low).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
-                        var c = Number(price.close).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
-                        var diff = price.close - price.open;
-                        var chg = (((diff) / price.open) * 100).toFixed(2);
-                        var chgColor = diff >= 0 ? '#34d399' : '#f87171';
+                // Synchronize Time Scale Scrolling & Zooming across all 4 panes
+                var allCharts = [chartCandles, chartVol, chartRsi, chartMacd];
+                var isSyncing = false;
 
-                        var txt = '<b>O:</b> $' + o + ' | <b>H:</b> $' + h + ' | <b>L:</b> $' + l + ' | <b>C:</b> $' + c +
-                            ' | <span style="color:' + chgColor + '; font-weight:700;">' + (diff >= 0 ? '+' : '') + chg + '%</span>';
-                        if (vol !== undefined) txt += ' | <span style="color:#06b6d4; font-weight:600;">Vol: ' + Number(vol).toLocaleString(undefined, {{maximumFractionDigits: 1}}) + '</span>';
-                        if (rsi !== undefined) txt += ' | <span style="color:#a855f7; font-weight:600;">RSI: ' + Number(rsi).toFixed(1) + '</span>';
-                        if (macd !== undefined) txt += ' | <span style="color:#38bdf8; font-weight:600;">MACD: ' + Number(macd).toFixed(2) + '</span>';
-                        legendEl.innerHTML = txt;
-                    }}
+                allCharts.forEach(function(c) {{
+                    c.timeScale().subscribeVisibleLogicalRangeChange(function(range) {{
+                        if (isSyncing || !range) return;
+                        isSyncing = true;
+                        allCharts.forEach(function(other) {{
+                            if (other !== c) {{
+                                try {{
+                                    other.timeScale().setVisibleLogicalRange(range);
+                                }} catch(e) {{}}
+                            }}
+                        }});
+                        isSyncing = false;
+                    }});
+                }});
+
+                // Synchronize Crosshairs & Hover Legend across all 4 panes
+                var isCrosshairSyncing = false;
+                allCharts.forEach(function(c, cIdx) {{
+                    c.subscribeCrosshairMove(function(param) {{
+                        if (!param || !param.time || !param.point) {{
+                            if (!isCrosshairSyncing) {{
+                                isCrosshairSyncing = true;
+                                allCharts.forEach(function(other) {{
+                                    if (other !== c) {{
+                                        try {{ other.clearCrosshairPosition(); }} catch(e) {{}}
+                                    }}
+                                }});
+                                isCrosshairSyncing = false;
+                            }}
+                            return;
+                        }}
+
+                        if (!isCrosshairSyncing) {{
+                            isCrosshairSyncing = true;
+                            allCharts.forEach(function(other, oIdx) {{
+                                if (other !== c) {{
+                                    try {{
+                                        var targetSeries = (oIdx === 0 ? candleSeries : (oIdx === 1 ? volSeries : (oIdx === 2 ? rsiSeries : macdLineSeries)));
+                                        var val = 0;
+                                        if (param.seriesPrices) {{
+                                            var p = param.seriesPrices.get(targetSeries);
+                                            if (p !== undefined && p !== null) {{
+                                                val = typeof p === "object" ? (p.close || 0) : p;
+                                            }}
+                                        }}
+                                        other.setCrosshairPosition(val, param.time, targetSeries);
+                                    }} catch(e) {{}}
+                                }}
+                            }});
+                            isCrosshairSyncing = false;
+                        }}
+
+                        var legendEl = document.getElementById("ohlc_legend");
+                        if (legendEl && candleSeries) {{
+                            var cPrice = param.seriesPrices ? param.seriesPrices.get(candleSeries) : null;
+                            if (cPrice) {{
+                                var o = Number(cPrice.open).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
+                                var h = Number(cPrice.high).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
+                                var l = Number(cPrice.low).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
+                                var cVal = Number(cPrice.close).toLocaleString(undefined, {{minimumFractionDigits: 2, maximumFractionDigits: 4}});
+                                var diff = cPrice.close - cPrice.open;
+                                var chg = (((diff) / cPrice.open) * 100).toFixed(2);
+                                var chgColor = diff >= 0 ? "#34d399" : "#f87171";
+
+                                var txt = "<b>O:</b> $" + o + " | <b>H:</b> $" + h + " | <b>L:</b> $" + l + " | <b>C:</b> $" + cVal +
+                                    " | <span style='color:" + chgColor + "; font-weight:700;'>" + (diff >= 0 ? "+" : "") + chg + "%</span>";
+                                
+                                var v = param.seriesPrices ? param.seriesPrices.get(volSeries) : null;
+                                var r = param.seriesPrices ? param.seriesPrices.get(rsiSeries) : null;
+                                var m = param.seriesPrices ? param.seriesPrices.get(macdLineSeries) : null;
+
+                                if (v !== undefined && v !== null) txt += " | <span style='color:#06b6d4; font-weight:600;'>Vol: " + Number(v).toLocaleString(undefined, {{maximumFractionDigits: 1}}) + "</span>";
+                                if (r !== undefined && r !== null) txt += " | <span style='color:#a855f7; font-weight:600;'>RSI: " + Number(r).toFixed(1) + "</span>";
+                                if (m !== undefined && m !== null) txt += " | <span style='color:#38bdf8; font-weight:600;'>MACD: " + Number(m).toFixed(2) + "</span>";
+                                legendEl.innerHTML = txt;
+                            }}
+                        }}
+                    }});
                 }});
 
                 window.addEventListener("resize", function() {{
-                    if (chartInstance && container) {{
-                        chartInstance.applyOptions({{ width: container.clientWidth }});
-                    }}
+                    var container = document.getElementById("lw_chart_container");
+                    if (!container) return;
+                    var w = container.clientWidth;
+                    if (chartCandles) chartCandles.applyOptions({{ width: w }});
+                    if (chartVol) chartVol.applyOptions({{ width: w }});
+                    if (chartRsi) chartRsi.applyOptions({{ width: w }});
+                    if (chartMacd) chartMacd.applyOptions({{ width: w }});
                 }});
             }}
 
@@ -1409,15 +1526,22 @@ def index():
                                 }}
                             }}
 
-                            // Display last 55-60 candles nicely spaced
+                            // Display last 55-60 candles nicely spaced across all 4 panes
                             var total = data.candles.length;
                             if (total > 50) {{
-                                chartInstance.timeScale().setVisibleLogicalRange({{
+                                var r = {{
                                     from: total - 50,
                                     to: total
-                                }});
+                                }};
+                                if (chartCandles) chartCandles.timeScale().setVisibleLogicalRange(r);
+                                if (chartVol) chartVol.timeScale().setVisibleLogicalRange(r);
+                                if (chartRsi) chartRsi.timeScale().setVisibleLogicalRange(r);
+                                if (chartMacd) chartMacd.timeScale().setVisibleLogicalRange(r);
                             }} else {{
-                                chartInstance.timeScale().fitContent();
+                                if (chartCandles) chartCandles.timeScale().fitContent();
+                                if (chartVol) chartVol.timeScale().fitContent();
+                                if (chartRsi) chartRsi.timeScale().fitContent();
+                                if (chartMacd) chartMacd.timeScale().fitContent();
                             }}
                         }} else {{
                             if (infoEl) infoEl.innerHTML = "No candle data returned for " + symbol;

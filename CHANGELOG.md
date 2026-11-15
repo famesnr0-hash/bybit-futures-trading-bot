@@ -4,6 +4,33 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 13] — November 15, 2026 (11:00 PM BST)
+### 🎯 Focus: 4-Pane StockNow Architecture Fix — Elimination of Price Scale Bleeding via Isolated Synchronized Panes
+
+* **User Problem & Visual Bug:**
+  - In Phase 11, the 4 indicator panes were rendered inside a single Lightweight Charts instance using scale margins.
+  - This caused the candlestick right price scale numbers (`$67,200` down to `$57,000`) to bleed vertically down through the Volume, RSI, and MACD indicator panes.
+  - Candlestick prices collided and overlapped with Volume numbers (`685.02`), RSI levels (`70, 39.94, 30`), and MACD numbers (`-58.03, -78.13`).
+  - In StockNow, each pane has its own completely isolated right axis, clean horizontal border lines, and zero price scale overlap.
+
+* **Modifications Implemented:**
+  1. **Isolated 4-Chart Stacked Architecture (`#lw_chart_container`):**
+     - **Pane 1 (`#pane_candles` - 380px):** Candlesticks + EMA (20) + Live On-Chart Trade Markers (🔵 Entry, 🟢 TP, 🔴 SL). Right price scale is strictly isolated to candlestick price action ($63,000 - $67,000). TimeScale hidden.
+     - **Pane 2 (`#pane_vol` - 110px):** Volume Histogram + Volume 20 SMA. 1px horizontal divider border. Right scale strictly shows volume numbers. TimeScale hidden.
+     - **Pane 3 (`#pane_rsi` - 110px):** RSI (14) curve + 70 Overbought & 30 Oversold dashed lines. 1px horizontal divider border. Right scale strictly shows RSI (0-100). TimeScale hidden.
+     - **Pane 4 (`#pane_macd` - 160px):** MACD Line (`#38bdf8`) + Signal Line (`#f97316`) + Zero Line + Histogram. 1px horizontal divider border. Right scale strictly shows MACD values. Active bottom TimeScale showing dates and times.
+  2. **100% Horizontal Axis Alignment & Scale Isolation:**
+     - Applied `minimumWidth: 85` on `rightPriceScale` across all 4 charts so that every pane's chart grid perfectly aligns horizontally down to the single pixel.
+     - Price scale bleeding is 100% eliminated because each chart's canvas is physically confined to its pane container.
+  3. **Two-Way Time Scale & Crosshair Synchronization:**
+     - Synchronized zooming, scrolling, and panning across all 4 charts via `timeScale().subscribeVisibleLogicalRangeChange()` with loop-guard (`isSyncing`).
+     - Synchronized vertical crosshair positions across all 4 charts via `subscribeCrosshairMove()` and `setCrosshairPosition()`.
+     - Live hover legend dynamically displays OHLC, Volume, RSI, and MACD simultaneously.
+  4. **Full Preservation:**
+     - Preserved all 6 slide-over drawer tabs, Day-Wise Ledger, Open Positions table, $1,000 baseline, and live trade markers without any degradation.
+
+---
+
 ## 📌 [Phase 12] — November 15, 2026 (10:20 PM BST)
 ### 🎯 Focus: Permanent Code-Level Hard Blacklist for 1000PEPEUSDT & Immediate Position Closure
 
