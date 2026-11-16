@@ -4,6 +4,35 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 14] — November 17, 2026 (02:20 AM BST)
+### 🎯 Focus: Dynamic Real-Time Bybit Market Scanner, Strict Trend Guard & Directional Risk Limiter
+
+* **User Problem & Strategic Bottleneck:**
+  - Bot was previously constrained to a static hardcoded list of symbols (`BTC, ETH, SOL, DOGE, SUI, XAU`).
+  - During sharp market drops, the bot took multiple simultaneous LONG trades on correlated crypto assets using counter-trend RSI oversold bounces, resulting in correlated stop-loss exits.
+  - User requested: "symbol hard na rekhe scan er upor base korte pari na ?" (Upgrade to dynamic exchange scanning) and eliminate blind long entries in heavy downtrends.
+
+* **Modifications Implemented:**
+  1. **Dynamic Real-Time Bybit Market Scanner (`trader-scanner/scan.py`):**
+     - Built `get_dynamic_universe(min_turnover_usd=20M, max_symbols=15)` to scan all 930+ Bybit Linear Perpetuals.
+     - Automatically selects top liquid assets based on 24-hour turnover (minimum $20,000,000 USD volume to strictly avoid illiquid/pump-and-dump coins).
+     - Maintains permanent blacklist against `1000PEPEUSDT` and meme assets.
+     - Always includes `XAUUSDT` (Gold) commodity anchor for non-correlated portfolio diversification.
+  2. **Strict Trend Guard (`trader-entry/entry.py`):**
+     - **RSI Oversold Recovery:** Strictly prohibited taking LONGs during downtrends. Now requires `c["ema20"] > c["ema50"]` AND `c["close"] > c["ema20"]` (no catching falling knives).
+     - **20-Bar Breakout:** Prohibited breakout longs when below EMA50. Requires confirmed uptrend alignment (`c["ema20"] > c["ema50"]`).
+     - **Short Setups:** Symmetric trend guard applied; shorting overbought levels is strictly allowed only when in a downtrend (`c["ema20"] < c["ema50"]` AND `c["close"] < c["ema20"]`).
+  3. **Directional Exposure Limit (`trader-risk/check.py` & `auto_bot.py`):**
+     - Enforced a hard limit of **maximum 1 active crypto LONG** and **maximum 1 active crypto SHORT** simultaneously.
+     - In `auto_bot.py`, if multiple crypto candidates trigger in the same direction, the engine ranks them and picks the **single highest-quality setup**, discarding duplicate directional risk.
+     - Prevents correlated market-wide drawdowns when Bitcoin moves against a position.
+  4. **Dynamic Top Navigation Bar (`web_server.py`):**
+     - Top symbol switcher buttons now dynamically render from active positions and universe, ensuring seamless navigation without hardcoded limitations.
+  5. **Full System Preservation:**
+     - Preserved all 6 slide-over drawer tabs, StockNow 4-pane chart, Day-Wise Ledger, $1,000 baseline, and live on-chart trade markers.
+
+---
+
 ## 📌 [Phase 13] — November 15, 2026 (11:00 PM BST)
 ### 🎯 Focus: 4-Pane StockNow Architecture Fix — Elimination of Price Scale Bleeding via Isolated Synchronized Panes
 

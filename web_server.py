@@ -482,8 +482,18 @@ def index():
             </tr>
             """
 
-    # Watchlist items for Tab 3
+    # Watchlist items for Tab 3 & Dynamic Symbol Tabs
     watchlist_symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "SUIUSDT", "DOGEUSDT", "XAUUSDT"]
+    for asym in active_syms:
+        if asym not in watchlist_symbols and asym not in ("1000PEPEUSDT", "PEPEUSDT"):
+            watchlist_symbols.insert(-1, asym)
+
+    symbol_tabs_html = ""
+    for ws in watchlist_symbols:
+        active_cls = "active" if ws == "BTCUSDT" else ""
+        dname = "🥇 XAU (Gold)" if ws == "XAUUSDT" else ws
+        symbol_tabs_html += f'<button class="tab-btn {active_cls}" onclick="switchSymbol(\'{ws}\', this)">{dname}</button>\n'
+
     watchlist_rows_html = ""
     for ws in watchlist_symbols:
         is_active = ws in active_syms
@@ -672,14 +682,9 @@ def index():
                 <span class="badge">● BOT ACTIVE & TRADING (24/7) | Mode: UTA Demo</span>
             </div>
             
-            <!-- Center Symbol Switcher Pills -->
+            <!-- Center Symbol Switcher Pills (Dynamically populated from Active Universe) -->
             <div class="symbol-tabs" id="symbolTabs">
-                <button class="tab-btn active" onclick="switchSymbol('BTCUSDT', this)">BTCUSDT</button>
-                <button class="tab-btn" onclick="switchSymbol('ETHUSDT', this)">ETHUSDT</button>
-                <button class="tab-btn" onclick="switchSymbol('SOLUSDT', this)">SOLUSDT</button>
-                <button class="tab-btn" onclick="switchSymbol('DOGEUSDT', this)">DOGEUSDT</button>
-                <button class="tab-btn" onclick="switchSymbol('SUIUSDT', this)">SUIUSDT</button>
-                <button class="tab-btn" onclick="switchSymbol('XAUUSDT', this)">🥇 XAU (Gold)</button>
+                {symbol_tabs_html}
             </div>
 
             <!-- Sidebar Drawer Toggle Button (Hide/Show) -->

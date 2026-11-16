@@ -75,6 +75,51 @@ class BybitScanner:
 
         self.session = HTTP(testnet=self.testnet, demo=self.demo)
 
+    def get_dynamic_universe(self, min_turnover_usd: float = 20_000_000, max_symbols: int = 15) -> list[str]:
+        """Dynamically scans Bybit Linear tickers and selects top liquid candidates.
+        
+        Filters:
+          1. Category: linear (USDT perpetuals)
+          2. Turnover: >= $20,000,000 USD (24h)
+          3. Blacklist: Excludes banned symbols (1000PEPEUSDT, PEPEUSDT, etc.)
+          4. Anchors: Ensures XAUUSDT (Gold) and major liquid pairs are prioritized.
+        """
+        banned = {"1000PEPEUSDT", "PEPEUSDT"}
+        try:
+            tickers = self.session.get_tickers(category="linear")
+            t_list = tickers.get("result", {}).get("list", [])
+            
+            candidates = []
+            for t in t_list:
+                sym = t.get("symbol", "").upper()
+                if not sym.endswith("USDT") or sym in banned:
+                    continue
+                turnover = float(t.get("turnover24h", 0))
+                if turnover >= min_turnover_usd or sym == "XAUUSDT":
+                    candidates.append({
+                        "symbol": sym,
+                        "turnover": turnover,
+                        "price24hPcnt": float(t.get("price24hPcnt", 0))
+                    })
+            
+            # Sort by 24h turnover descending
+            candidates.sort(key=lambda x: x["turnover"], reverse=True)
+            top = [c["symbol"] for c in candidates[:max_symbols]]
+            
+            # Ensure Gold is included for commodity diversification
+            if "XAUUSDT" not in top and any(c["symbol"] == "XAUUSDT" for c in candidates):
+                top.append("XAUUSDT")
+            
+            # Prioritize major liquid crypto anchors if qualified
+            for anchor in ["BTCUSDT", "ETHUSDT", "SOLUSDT"]:
+                if anchor not in top and any(c["symbol"] == anchor for c in candidates):
+                    top.insert(0, anchor)
+                    
+            return top[:max_symbols]
+        except Exception:
+            # Safe fallback if network or API error occurs
+            return ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XAUUSDT"]
+
     def fetch_ohlcv(self, symbol: str, interval: str = "15", limit: int = 100) -> pd.DataFrame:
         """Fetches OHLCV candles from Bybit v5 public REST endpoint."""
         resp = self.session.get_kline(

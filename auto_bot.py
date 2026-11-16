@@ -84,6 +84,7 @@ class AutonomousTradingBot:
         risk_pct: float = 2.0,
         leverage: int = 5,
         dry_run: bool = False,
+        dynamic_scan: bool = True,
         logger: logging.Logger = None
     ):
         # Strict Symbol Whitelist & Blacklist Guard (Strictly bans 1000PEPEUSDT)
@@ -96,12 +97,14 @@ class AutonomousTradingBot:
         self.risk_pct = risk_pct
         self.leverage = leverage
         self.dry_run = dry_run
+        self.dynamic_scan = dynamic_scan
         self.logger = logger or logging.getLogger("AutoBot")
 
         self.logger.info("=" * 65)
         self.logger.info("   INITIALIZING AUTONOMOUS BYBIT DERIVATIVES TRADING BOT")
         self.logger.info(f"   Mode         : {self.mode.upper()}")
-        self.logger.info(f"   Symbols      : {', '.join(self.symbols)}")
+        self.logger.info(f"   Market Mode  : {'DYNAMIC SCANNER (Top Liquid Perpetuals)' if self.dynamic_scan else 'STATIC LIST'}")
+        self.logger.info(f"   Base Symbols : {', '.join(self.symbols)}")
         self.logger.info(f"   Timeframe    : {self.timeframe}m")
         self.logger.info(f"   Max Risk/Trd : {self.risk_pct}%")
         self.logger.info(f"   Leverage     : {self.leverage}x")
@@ -202,12 +205,22 @@ class AutonomousTradingBot:
             self.logger.info(f"[i] Max positions limit reached ({len(active_symbols)}/{self.risk_gate.max_open_positions}). Skipping new setups.")
             return
 
-        self.logger.info(f"[*] Open slots available: {slots_available} of {self.risk_gate.max_open_positions} max positions. Scanning all symbols for Best Setups...")
+        self.logger.info(f"[*] Open slots available: {slots_available} of {self.risk_gate.max_open_positions} max positions. Scanning symbols for Best Setups...")
 
         candidate_setups = []
 
-        # 5. Scan Symbols for Setups
-        for symbol in self.symbols:
+        # 5. Determine Scan Universe (Dynamic Market Scanner vs Static List)
+        if self.dynamic_scan:
+            try:
+                eval_symbols = self.scanner.get_dynamic_universe(min_turnover_usd=20_000_000, max_symbols=15)
+                self.logger.info(f"[*] Dynamic Market Scanner selected {len(eval_symbols)} liquid candidates: {', '.join(eval_symbols)}")
+            except Exception as se:
+                self.logger.warning(f"[!] Dynamic scanner failed ({se}), falling back to base symbols.")
+                eval_symbols = self.symbols
+        else:
+            eval_symbols = self.symbols
+
+        for symbol in eval_symbols:
             # Check market open status (especially for Gold / XAUUSDT)
             is_open, open_msg = is_market_open(symbol)
             if not is_open:
@@ -218,6 +231,13 @@ class AutonomousTradingBot:
             if symbol in active_symbols:
                 self.logger.info(f"[~] {symbol}: Already holding active position. Skipping new entry.")
                 continue
+
+            # Dynamically ensure instrument specifications are cached
+            if symbol not in self.instrument_specs:
+                try:
+                    self.instrument_specs[symbol] = self.broker.get_instrument_info(symbol)
+                except Exception as ie:
+                    self.logger.warning(f"Could not load instrument specs for {symbol}: {ie}")
 
             self.logger.info(f"[*] Analyzing {symbol} ({self.timeframe}m)...")
 
@@ -348,7 +368,37 @@ class AutonomousTradingBot:
         ranked_str = ", ".join([f"{c['symbol']} ({c['direction']}, Score:{c['quality_score']})" for c in candidate_setups])
         self.logger.info(f"[★] Qualified Setups Ranked: {ranked_str}")
 
-        selected_candidates = candidate_setups[:slots_available]
+        # Enforce Directional Exposure Limit across candidates:
+        # (Max 1 crypto LONG and max 1 crypto SHORT across active + candidate positions)
+        filtered_candidates = []
+        has_crypto_long = any(
+            p.get("symbol") != "XAUUSDT" and float(p.get("size", 0)) > 0 and p.get("side", "").upper() in ("BUY", "LONG")
+            for p in active_positions
+        )
+        has_crypto_short = any(
+            p.get("symbol") != "XAUUSDT" and float(p.get("size", 0)) > 0 and p.get("side", "").upper() in ("SELL", "SHORT")
+            for p in active_positions
+        )
+
+        for c in candidate_setups:
+            sym = c["symbol"]
+            dirn = c["direction"]
+            if sym != "XAUUSDT":
+                if dirn == "LONG":
+                    if has_crypto_long:
+                        self.logger.info(f"[-] Skipping {sym} LONG: Directional Exposure Guard (already holding or selected a crypto LONG)")
+                        continue
+                    has_crypto_long = True
+                elif dirn == "SHORT":
+                    if has_crypto_short:
+                        self.logger.info(f"[-] Skipping {sym} SHORT: Directional Exposure Guard (already holding or selected a crypto SHORT)")
+                        continue
+                    has_crypto_short = True
+            filtered_candidates.append(c)
+            if len(filtered_candidates) >= slots_available:
+                break
+
+        selected_candidates = filtered_candidates
 
         # 9. Order Execution for Top Ranked Setups
         for c in selected_candidates:
@@ -452,6 +502,8 @@ def parse_args():
                         help="Run a single evaluation cycle and exit immediately")
     parser.add_argument("--dry-run", action="store_true",
                         help="Simulate execution without sending live orders to Bybit")
+    parser.add_argument("--no-dynamic-scan", action="store_true",
+                        help="Disable dynamic market scanner and use static --symbols list")
     return parser.parse_args()
 
 
@@ -460,6 +512,7 @@ def main():
     logger = setup_logger()
 
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
+    dynamic_scan = not args.no_dynamic_scan
 
     bot = AutonomousTradingBot(
         symbols=symbols,
@@ -468,6 +521,7 @@ def main():
         risk_pct=args.risk,
         leverage=args.leverage,
         dry_run=args.dry_run,
+        dynamic_scan=dynamic_scan,
         logger=logger
     )
 

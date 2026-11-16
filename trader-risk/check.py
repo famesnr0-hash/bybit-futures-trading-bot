@@ -141,6 +141,17 @@ class BybitRiskGate:
         if len(active_symbols) >= self.max_open_positions:
             reasons.append(f"MAX POSITIONS REACHED: Currently holding {len(active_symbols)}/{self.max_open_positions} positions.")
 
+        # 3b. Directional Exposure Limit (Prevent holding multiple correlated crypto positions in the same direction)
+        if symbol != "XAUUSDT":  # Uncorrelated commodity anchor is exempt
+            same_dir_count = sum(
+                1 for p in active_positions
+                if p.get("symbol") != "XAUUSDT" and float(p.get("size", 0)) > 0 and
+                ((direction == "LONG" and p.get("side", "").upper() in ("BUY", "LONG")) or
+                 (direction == "SHORT" and p.get("side", "").upper() in ("SELL", "SHORT")))
+            )
+            if same_dir_count >= 1:
+                reasons.append(f"DIRECTIONAL EXPOSURE LIMIT: Already holding an active {direction} crypto position ({same_dir_count}). Skipping correlated risk.")
+
         # 4. Available margin check
         if initial_margin > available_balance:
             reasons.append(f"INSUFFICIENT MARGIN: Initial margin ${initial_margin:.2f} > available balance ${available_balance:.2f}.")

@@ -117,22 +117,23 @@ class BybitEntryDetector:
                     "confidence": 0.85
                 })
 
-            # 2. RSI Oversold Recovery
+            # 2. RSI Oversold Recovery (Strict Trend Guard: Only allow in uptrends)
             if (pp["rsi14"] < 32 or p["rsi14"] < 32) and c["rsi14"] >= 35 and c["close"] > c["open"]:
-                signals.append({
-                    "direction": "LONG",
-                    "setup": "rsi_oversold_recovery",
-                    "reason": f"RSI rebounded to {c['rsi14']:.1f} after oversold dip",
-                    "confidence": 0.80
-                })
+                if c["ema20"] > c["ema50"] and c["close"] > c["ema20"]:
+                    signals.append({
+                        "direction": "LONG",
+                        "setup": "rsi_oversold_recovery",
+                        "reason": f"RSI rebounded to {c['rsi14']:.1f} above EMA20 ({c['ema20']:.2f}) in uptrend",
+                        "confidence": 0.80
+                    })
 
-            # 3. 20-Period Breakout
+            # 3. 20-Period Breakout (Trend-Aligned Only)
             vol_ok = c["volume"] > 1.1 * c["vol_ma20"] if c["vol_ma20"] > 0 else True
-            if c["close"] > p["high20"] and vol_ok:
+            if c["close"] > p["high20"] and vol_ok and c["ema20"] > c["ema50"]:
                 signals.append({
                     "direction": "LONG",
                     "setup": "bull_breakout_20",
-                    "reason": f"Price closed above 20-bar high {p['high20']:.2f}",
+                    "reason": f"Price closed above 20-bar high {p['high20']:.2f} in uptrend",
                     "confidence": 0.75
                 })
 
@@ -156,22 +157,23 @@ class BybitEntryDetector:
                     "confidence": 0.85
                 })
 
-            # 2. RSI Overbought Rejection
+            # 2. RSI Overbought Rejection (Strict Trend Guard: Only allow in downtrends)
             if (pp["rsi14"] > 68 or p["rsi14"] > 68) and c["rsi14"] <= 65 and c["close"] < c["open"]:
-                signals.append({
-                    "direction": "SHORT",
-                    "setup": "rsi_overbought_rejection",
-                    "reason": f"RSI rejected down to {c['rsi14']:.1f} after overbought peak",
-                    "confidence": 0.80
-                })
+                if c["ema20"] < c["ema50"] and c["close"] < c["ema20"]:
+                    signals.append({
+                        "direction": "SHORT",
+                        "setup": "rsi_overbought_rejection",
+                        "reason": f"RSI rejected down to {c['rsi14']:.1f} below EMA20 ({c['ema20']:.2f}) in downtrend",
+                        "confidence": 0.80
+                    })
 
-            # 3. 20-Period Breakdown
+            # 3. 20-Period Breakdown (Trend-Aligned Only)
             vol_ok = c["volume"] > 1.1 * c["vol_ma20"] if c["vol_ma20"] > 0 else True
-            if c["close"] < p["low20"] and vol_ok:
+            if c["close"] < p["low20"] and vol_ok and c["ema20"] < c["ema50"]:
                 signals.append({
                     "direction": "SHORT",
                     "setup": "bear_breakdown_20",
-                    "reason": f"Price closed below 20-bar low {p['low20']:.2f}",
+                    "reason": f"Price closed below 20-bar low {p['low20']:.2f} in downtrend",
                     "confidence": 0.75
                 })
 
