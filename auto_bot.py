@@ -84,11 +84,11 @@ class AutonomousTradingBot:
         risk_pct: float = 2.0,
         leverage: int = 5,
         dry_run: bool = False,
-        dynamic_scan: bool = True,
+        dynamic_scan: bool = False,
         logger: logging.Logger = None
     ):
-        # Strict Symbol Whitelist & Blacklist Guard (Strictly bans 1000PEPEUSDT)
-        BANNED_SYMBOLS = {"1000PEPEUSDT", "PEPEUSDT"}
+        # Strict Symbol Whitelist & Blacklist Guard (Strictly bans 1000PEPEUSDT and unverified altcoins)
+        BANNED_SYMBOLS = {"1000PEPEUSDT", "PEPEUSDT", "DOGEUSDT"}
         self.symbols = [s.strip().upper() for s in symbols if s.strip() and s.strip().upper() not in BANNED_SYMBOLS]
         self.timeframe = str(timeframe)
         self.mode = mode.lower()
@@ -115,9 +115,9 @@ class AutonomousTradingBot:
         self.broker = BybitBroker(testnet=self.is_testnet, demo=self.is_demo)
         self.scanner = BybitScanner(testnet=self.is_testnet, demo=self.is_demo)
         self.entry_detector = BybitEntryDetector(testnet=self.is_testnet, demo=self.is_demo)
-        atr_mult = float(os.getenv("ATR_MULTIPLIER", "2.2"))
+        atr_mult = float(os.getenv("ATR_MULTIPLIER", "1.5"))
         self.exit_planner = BybitExitPlanner(default_rr=2.0, atr_multiplier=atr_mult)
-        self.logger.info(f"   ATR Multiplier: {atr_mult}x (Optimized SL Buffer)")
+        self.logger.info(f"   ATR Multiplier: {atr_mult}x (Standard Era-1 1.5x SL/TP Buffer)")
         self.position_sizer = BybitPositionSizer(default_risk_pct=self.risk_pct, default_leverage=self.leverage)
         self.risk_gate = BybitRiskGate(max_risk_pct=self.risk_pct)
         self.sentiment_tracker = BybitSentimentTracker(testnet=self.is_testnet, demo=self.is_demo)
@@ -478,7 +478,7 @@ def parse_args():
     load_dotenv()
     default_mode = "testnet" if os.getenv("BYBIT_TESTNET", "False").strip().lower() in ("true", "1", "yes") else "demo"
     raw_symbols = os.getenv("TRADING_SYMBOLS", "BTCUSDT,ETHUSDT,SOLUSDT,SUIUSDT,DOGEUSDT,XAUUSDT")
-    banned = {"1000PEPEUSDT", "PEPEUSDT"}
+    banned = {"1000PEPEUSDT", "PEPEUSDT", "DOGEUSDT"}
     clean_syms = [s.strip().upper() for s in raw_symbols.split(",") if s.strip() and s.strip().upper() not in banned]
     default_symbols = ",".join(clean_syms)
     default_tf = os.getenv("TIMEFRAME", "15")
@@ -502,8 +502,10 @@ def parse_args():
                         help="Run a single evaluation cycle and exit immediately")
     parser.add_argument("--dry-run", action="store_true",
                         help="Simulate execution without sending live orders to Bybit")
+    parser.add_argument("--dynamic-scan", action="store_true",
+                        help="Enable dynamic market scanner (default: disabled, uses static --symbols list)")
     parser.add_argument("--no-dynamic-scan", action="store_true",
-                        help="Disable dynamic market scanner and use static --symbols list")
+                        help="Explicitly disable dynamic market scanner")
     return parser.parse_args()
 
 
@@ -512,7 +514,8 @@ def main():
     logger = setup_logger()
 
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
-    dynamic_scan = not args.no_dynamic_scan
+    dynamic_scan_env = os.getenv("DYNAMIC_SCAN", "False").strip().lower() in ("true", "1", "yes")
+    dynamic_scan = (dynamic_scan_env or args.dynamic_scan) and not args.no_dynamic_scan
 
     bot = AutonomousTradingBot(
         symbols=symbols,

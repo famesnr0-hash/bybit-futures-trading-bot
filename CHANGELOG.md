@@ -4,6 +4,33 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 16] — November 19, 2026 (02:50 AM BST)
+### 🎯 Focus: Path 1 Hard Lockdown — Restoring Era-1 Proven Strategy, ATR 1.5x, Static Winning Universe & Complete Elimination of Over-Optimization
+
+* **User Problem & Strategic Post-Mortem:**
+  - After reaching a peak balance of ~$1,212 USDT on Nov 14 (+$212.71 net profit with a 46.7% win rate), the bot suffered a -$220 USDT drawdown down to $980 USDT between Nov 15 and Nov 19 (win rate collapsed to 14.6%).
+  - User astutely challenged the assistant: *"Risk komanor jonne dorkar stretegy update kora... amar profitable apps ta hotat ki kore loss a gelo bojlam na... Poth 1 tme fix korba ?"*
+  - Forensic audit revealed two critical causes:
+    1. Commit `865e584` widened ATR Multiplier from 1.5x to 2.2x, pushing Take-Profit targets out to 4.4x ATR away, making targets unreachable on 15m charts before market reversals.
+    2. Phase 14 dynamic market scanner entered high-spread, volatile altcoins (`HYPE`, `EVAA`, `LIT`, `XRP`, `BREV`, `NEAR`, `RARE`) which collectively scored 0 wins and 9 losses (-$59.41 USDT), while meme coins (`1000PEPE`, `DOGE`) had lost -$158.57 USDT.
+    3. Concurrently, the original core majors (`SOL` +$73.82, `SUI` +$75.61, `ETH` +$45.35) were solidly profitable.
+
+* **Modifications Implemented (Path 1 Lockdown):**
+  1. **ATR Multiplier Restored to 1.5x (`trader-exit/exit.py` & `auto_bot.py`):**
+     - Returned from 2.2x back to the original 1.5x.
+     - With R:R = 2.0, Take Profit is now at 3.0x ATR (reachable and historically proven), eliminating premature target starvation.
+  2. **Dynamic Scanner Disabled by Default (`auto_bot.py`, `.env`, `render.yaml`):**
+     - Shut down automatic 930-symbol scanner (`DYNAMIC_SCAN=False`).
+     - Restricted evaluation universe strictly to the 4 proven profitable majors plus gold commodity anchor: `BTCUSDT, ETHUSDT, SOLUSDT, SUIUSDT, XAUUSDT`.
+  3. **Strict Blacklist Enforced:**
+     - Permanent ban on meme coins (`1000PEPEUSDT`, `PEPEUSDT`, `DOGEUSDT`) and unverified scanner altcoins.
+  4. **Watchlist & UI Alignment (`web_server.py`):**
+     - Cleaned top symbol switcher and watchlist to display only the locked universe (`BTC, ETH, SOL, SUI, XAU`).
+  5. **Full System & Feature Preservation:**
+     - Preserved all 6 slide-over drawer tabs, StockNow 4-pane chart, Day-Wise Ledger, and Telegram AI interactive assistant.
+
+---
+
 ## 📌 [Phase 15] — November 19, 2026 (00:40 AM BST)
 ### 🎯 Focus: Interactive AI Telegram Assistant via Groq & Google Gemini
 

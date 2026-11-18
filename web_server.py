@@ -483,7 +483,7 @@ def index():
             """
 
     # Watchlist items for Tab 3 & Dynamic Symbol Tabs
-    watchlist_symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "SUIUSDT", "DOGEUSDT", "XAUUSDT"]
+    watchlist_symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "SUIUSDT", "XAUUSDT"]
     for asym in active_syms:
         if asym not in watchlist_symbols and asym not in ("1000PEPEUSDT", "PEPEUSDT"):
             watchlist_symbols.insert(-1, asym)

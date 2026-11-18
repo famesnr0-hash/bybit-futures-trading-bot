@@ -31,7 +31,7 @@ class BybitExitPlanner:
         if atr_multiplier is not None:
             self.atr_multiplier = float(atr_multiplier)
         else:
-            self.atr_multiplier = float(os.getenv("ATR_MULTIPLIER", "2.2"))
+            self.atr_multiplier = float(os.getenv("ATR_MULTIPLIER", "1.5"))
         self.min_rr = min_rr
 
     def plan_trade(
