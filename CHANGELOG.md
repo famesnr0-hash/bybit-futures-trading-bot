@@ -4,6 +4,37 @@ This document maintains an accurate, persistent chronological record of all arch
 
 ---
 
+## 📌 [Phase 15] — November 19, 2026 (00:40 AM BST)
+### 🎯 Focus: Interactive AI Telegram Assistant via Groq & Google Gemini
+
+* **User Problem & Requirements:**
+  - User requested: "acca ami telegram theke apps er obostha jante parbo na gemini ba groq use kore ??" (Enable checking app status and interacting with the bot via Telegram using Gemini / Groq).
+  - Needed an interactive, natural-language Telegram chatbot that reads live Bybit metrics, positions, and recent trades and answers in real-time in natural Bengali or English.
+  - Strict preservation: Do not degrade the 6 drawer tabs, StockNow 4-pane chart, Day-Wise Ledger, or trading bot engine.
+
+* **Modifications Implemented:**
+  1. **Interactive AI Telegram Listener (`telegram_ai_listener.py`):**
+     - Runs a persistent background daemon thread alongside the trading bot and web server.
+     - Long-polls Telegram Bot API (`getUpdates`).
+     - Authorized Chat ID security guard: Strictly prevents unauthorized users from accessing account stats.
+  2. **Instant Slash Commands:**
+     - `/start` & `/help`: Interactive onboarding card with query suggestions.
+     - `/status`: Live snapshot of equity, wallet balance, unrealized PnL, open positions count, and today's PnL.
+     - `/balance`: Equity, available balance, and return from baseline.
+     - `/positions`: Full active trade breakdown (Side, Size, Entry, Mark, uPnL, TP, SL).
+     - `/trades`: Recent closed trades with profit/loss indicators.
+  3. **Dual AI Inference Engine (Groq + Gemini in `ai_analyst.py`):**
+     - Integrated `answer_user_query()` with real-time Bybit account context injection.
+     - Primary engine: **Groq** (`qwen/qwen3.8-27b`) for ultra-fast, sub-second responses.
+     - Secondary engine: **Google Gemini** (`gemini-2.5-flash`) as seamless high-reasoning fallback.
+     - Responds naturally in Bengali when queried in Bengali/Banglish, and in English when queried in English.
+  4. **Unified Service Orchestration (`start.py`):**
+     - Spawns `ai_listener_thread` automatically on service launch, running 24/7 on Render Cloud.
+  5. **Full System Preservation:**
+     - Zero changes to existing execution logic, 4-pane chart, or ledger tables.
+
+---
+
 ## 📌 [Phase 14] — November 17, 2026 (02:20 AM BST)
 ### 🎯 Focus: Dynamic Real-Time Bybit Market Scanner, Strict Trend Guard & Directional Risk Limiter
 

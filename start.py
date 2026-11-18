@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.join(SCRIPT_DIR, "trader-risk"))
 import auto_bot
 import web_server
 import telegram_reporter
+import telegram_ai_listener
 import journal
 import ai_analyst
 from ticket import BybitBroker
@@ -127,7 +128,11 @@ if __name__ == "__main__":
     tg_thread = threading.Thread(target=run_hourly_telegram_task, daemon=True)
     tg_thread.start()
 
-    # 3. Start FastAPI Web Server on main thread (Render entrypoint)
+    # 3. Start Telegram AI Interactive Assistant in Daemon Thread (Groq / Gemini)
+    ai_listener_thread = threading.Thread(target=telegram_ai_listener.run_telegram_ai_listener, daemon=True)
+    ai_listener_thread.start()
+
+    # 4. Start FastAPI Web Server on main thread (Render entrypoint)
     port = int(os.getenv("PORT", 8080))
     print(f"[*] Starting FastAPI Web Server on port {port}...")
     uvicorn.run(web_server.app, host="0.0.0.0", port=port)
