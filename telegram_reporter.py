@@ -102,29 +102,89 @@ def send_trade_alert(symbol: str, side: str, entry_price: float, sl: float, tp: 
     return send_message(text)
 
 
-def send_hourly_report(balance: float, drawdown_pct: float, open_positions: list = None, daily_pnl: float = 0.0, ai_insight: str = ""):
-    """Sends hourly heartbeat & status summary with optional Gemini AI insights."""
+def send_hourly_report(
+    balance: float,
+    drawdown_pct: float = 0.0,
+    open_positions: list = None,
+    daily_pnl: float = 0.0,
+    ai_insight: str = "",
+    equity: float = None,
+    closed_trades_today: list = None,
+    recent_closed: list = None,
+    peak_equity: float = 1212.71
+):
+    """Sends comprehensive, transparent hourly report with closed trades, real peak drawdown, and live positions."""
+    if equity is None:
+        equity = balance
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    pos_text = "None (Flat)"
+
+    # Real Drawdown from Peak Equity (High-Water Mark)
+    peak_dd_usd = equity - peak_equity
+    peak_dd_pct = (peak_dd_usd / peak_equity) * 100 if peak_equity > 0 else 0.0
+
+    if peak_dd_pct <= -15.0:
+        status_txt = "⚠️ DRAWDOWN RECOVERY MODE (Path 1 Lockdown)"
+    elif peak_dd_pct <= -5.0:
+        status_txt = "🟡 CAUTION / REBUILDING"
+    else:
+        status_txt = "🟢 STABLE / NOMINAL"
+
+    # Closed Trades Summary Today
+    closed_today = closed_trades_today or []
+    total_trades_today = len(closed_today)
+    wins_today = sum(1 for t in closed_today if float(t.get("closedPnl", 0)) > 0)
+    losses_today = sum(1 for t in closed_today if float(t.get("closedPnl", 0)) <= 0)
+    win_rate = (wins_today / total_trades_today * 100) if total_trades_today > 0 else 0.0
+
+    # Recent Closed Trades List (up to 5)
+    trades_sample = recent_closed or closed_today
+    if trades_sample:
+        trade_lines = []
+        for t in trades_sample[:5]:
+            sym = t.get("symbol", "")
+            pnl = float(t.get("closedPnl", 0))
+            side = t.get("side", "").upper()
+            icon = "🟢 TP" if pnl > 0 else "🔴 SL"
+            trade_lines.append(f"• {sym} ({side}): <code>{pnl:+,.2f} USDT</code> [{icon}]")
+        closed_trades_txt = "\n".join(trade_lines)
+    else:
+        closed_trades_txt = "• No closed trades yet"
+
+    # Active Open Positions
     if open_positions:
-        pos_lines = [
-            f"• {p.get('symbol')}: {p.get('side')} (Size: {p.get('size')}, PnL: {p.get('unrealisedPnl')})"
-            for p in open_positions
-        ]
+        pos_lines = []
+        for p in open_positions:
+            sym = p.get('symbol', '')
+            side = p.get('side', '')
+            size = p.get('size', '')
+            upnl = float(p.get('unrealisedPnl', 0.0))
+            entry = p.get('avgPrice') or p.get('entryPrice') or ''
+            mark = p.get('markPrice') or ''
+            icon = "🟢" if upnl >= 0 else "🔴"
+            price_info = f" @ ${float(entry):,.2f}" if entry else ""
+            pos_lines.append(f"• {sym} ({side} {size}{price_info}): <code>{upnl:+,.2f} USDT</code> {icon}")
         pos_text = "\n".join(pos_lines)
+    else:
+        pos_text = "• None (Searching for high-confluence setups)"
 
-    status_emoji = "🟢 HEALTHY" if drawdown_pct < 4.0 else "⚠️ ELEVATED RISK"
-
-    ai_block = f"\n<b>🤖 Gemini AI Insight:</b>\n<i>{ai_insight}</i>\n" if ai_insight else ""
+    ai_block = ""
+    # Filter out empty or error insight
+    if ai_insight and "feed failure" not in ai_insight.lower() and "zero" not in ai_insight.lower():
+        ai_block = f"\n<b>🤖 Market Context (AI):</b>\n<i>{ai_insight}</i>\n"
 
     text = (
         f"<b>📊 BYBIT AUTONOMOUS BOT — HOURLY REPORT</b>\n"
         f"<i>Time: {now_str}</i>\n\n"
-        f"<b>Status:</b> {status_emoji}\n"
-        f"<b>Wallet Balance:</b> <code>${balance:,.2f} USDT</code>\n"
-        f"<b>Daily Drawdown:</b> <code>{drawdown_pct:.2f}%</code>\n"
-        f"<b>Today's Net PnL:</b> <code>{daily_pnl:+,.2f} USDT</code>\n\n"
-        f"<b>Open Positions:</b>\n{pos_text}\n"
+        f"<b>Status:</b> {status_txt}\n"
+        f"💰 <b>Total Equity:</b> <code>${equity:,.2f} USDT</code>\n"
+        f"💼 <b>Wallet Balance:</b> <code>${balance:,.2f} USDT</code>\n"
+        f"⛰️ <b>Peak Equity (HWM):</b> <code>${peak_equity:,.2f} USDT</code>\n"
+        f"📉 <b>Drawdown from Peak:</b> <code>{peak_dd_pct:.2f}% ({peak_dd_usd:+,.2f} USDT)</code>\n"
+        f"📅 <b>Today Realized PnL:</b> <code>{daily_pnl:+,.2f} USDT</code>\n\n"
+        f"<b>📋 Today's Trades ({total_trades_today}):</b>\n"
+        f"• Wins: {wins_today} | Losses: {losses_today} (Win Rate: {win_rate:.1f}%)\n\n"
+        f"<b>🏁 Recent Closed Trades:</b>\n{closed_trades_txt}\n\n"
+        f"<b>⚡ Open Positions ({len(open_positions) if open_positions else 0}):</b>\n{pos_text}\n"
         f"{ai_block}"
     )
     return send_message(text)

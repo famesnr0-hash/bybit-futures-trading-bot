@@ -32,7 +32,7 @@ from check import BybitRiskGate
 
 
 def _fetch_live_metrics():
-    """Fetches real equity, open positions, and drawdown."""
+    """Fetches real equity, open positions, recent closed trades, and market prices."""
     is_testnet = os.getenv("BYBIT_TESTNET", "False").strip().lower() in ("true", "1", "yes")
     is_demo = os.getenv("BYBIT_DEMO", "True").strip().lower() in ("true", "1", "yes")
     if is_demo:
@@ -40,9 +40,15 @@ def _fetch_live_metrics():
 
     broker = BybitBroker(testnet=is_testnet, demo=is_demo)
     equity = 0.0
+    wallet_bal = 0.0
     try:
-        bal = broker.get_wallet_balance()
-        equity = float(bal.get("totalEquity", 0.0))
+        wb = broker.session.get_wallet_balance(accountType="UNIFIED")
+        lst = wb.get("result", {}).get("list", [{}])[0]
+        equity = float(lst.get("totalEquity", 0.0))
+        coins = lst.get("coin", [])
+        usdt = next((c for c in coins if c.get("coin") == "USDT"), None)
+        if usdt:
+            wallet_bal = float(usdt.get("walletBalance", equity))
     except Exception as e:
         print(f"[!] Hourly task wallet check failed: {e}")
 
@@ -52,12 +58,41 @@ def _fetch_live_metrics():
     except Exception as e:
         print(f"[!] Hourly task positions check failed: {e}")
 
+    # Fetch closed trades (recent & today)
+    closed_today = []
+    recent_closed = []
+    try:
+        res = broker.session.get_closed_pnl(category="linear", limit=15)
+        raw_closed = res.get("result", {}).get("list", [])
+        import datetime
+        today_utc = datetime.datetime.now(datetime.timezone.utc).date()
+        for t in raw_closed:
+            recent_closed.append(t)
+            t_date = datetime.datetime.fromtimestamp(int(t.get("updatedTime", 0))/1000, tz=datetime.timezone.utc).date()
+            if t_date == today_utc:
+                closed_today.append(t)
+    except Exception as e:
+        print(f"[!] Hourly task closed trades check failed: {e}")
+
+    # Fetch live ticker prices for BTC, ETH, XAU
+    prices = {"BTCUSDT": 0.0, "ETHUSDT": 0.0, "XAUUSDT": 0.0}
+    try:
+        tickers = broker.session.get_tickers(category="linear")
+        for t in tickers.get("result", {}).get("list", []):
+            sym = t.get("symbol")
+            if sym in prices:
+                prices[sym] = float(t.get("lastPrice", 0.0))
+    except Exception as e:
+        print(f"[!] Hourly task prices check failed: {e}")
+
+    # Calculate actual realized PnL from closed trades today
+    today_realized_pnl = sum(float(t.get("closedPnl", 0.0)) for t in closed_today)
+
     risk_gate = BybitRiskGate()
     state = risk_gate.load_risk_state()
-    start_bal = float(state.get("daily_start_balance") or equity or 1.0)
     drawdown_pct = float(state.get("drawdown_pct", 0.0))
-    daily_pnl = (equity - start_bal) if equity > 0 else 0.0
-    return equity, drawdown_pct, positions, daily_pnl
+
+    return equity, wallet_bal, drawdown_pct, positions, today_realized_pnl, closed_today, recent_closed, prices
 
 
 def run_bot_loop():
@@ -76,7 +111,7 @@ def run_hourly_telegram_task():
     def task():
         print("[*] Dispatching Hourly Telegram Status...")
         try:
-            equity, drawdown_pct, positions, daily_pnl = _fetch_live_metrics()
+            equity, wallet_bal, drawdown_pct, positions, daily_pnl, closed_today, recent_closed, prices = _fetch_live_metrics()
             journal.log_hourly_snapshot(
                 balance=equity,
                 drawdown_pct=drawdown_pct,
@@ -85,15 +120,23 @@ def run_hourly_telegram_task():
             )
             ai_commentary = ""
             try:
-                ai_commentary = ai_analyst.get_ai_market_commentary()
+                ai_commentary = ai_analyst.get_ai_market_commentary(
+                    btc_price=prices.get("BTCUSDT", 0.0),
+                    eth_price=prices.get("ETHUSDT", 0.0),
+                    xau_price=prices.get("XAUUSDT", 0.0)
+                )
             except Exception:
                 pass
 
             telegram_reporter.send_hourly_report(
-                balance=equity,
+                balance=wallet_bal,
+                equity=equity,
                 drawdown_pct=drawdown_pct,
                 open_positions=positions,
                 daily_pnl=daily_pnl,
+                closed_trades_today=closed_today,
+                recent_closed=recent_closed,
+                peak_equity=1212.71,
                 ai_insight=ai_commentary,
             )
         except Exception as e:
@@ -102,11 +145,12 @@ def run_hourly_telegram_task():
     # Send startup message once after a short delay
     time.sleep(10)
     try:
-        equity, drawdown_pct, positions, daily_pnl = _fetch_live_metrics()
+        equity, wallet_bal, drawdown_pct, positions, daily_pnl, closed_today, recent_closed, prices = _fetch_live_metrics()
         telegram_reporter.send_message(
-            f"🚀 <b>Bybit Autonomous Bot Started!</b>\n"
-            f"<b>Equity:</b> <code>${equity:,.2f} USDT</code>\n"
-            f"<b>Open Positions:</b> {len(positions)}"
+            f"🚀 <b>Bybit Autonomous Bot Started! (Path 1 Lockdown)</b>\n"
+            f"💰 <b>Equity:</b> <code>${equity:,.2f} USDT</code>\n"
+            f"⛰️ <b>Peak (HWM):</b> <code>$1,212.71 USDT</code> (Drawdown: <code>{((equity - 1212.71)/1212.71)*100:.2f}%</code>)\n"
+            f"⚡ <b>Open Positions:</b> {len(positions)}"
         )
     except Exception as e:
         print(f"[!] Startup Telegram notice skipped: {e}")

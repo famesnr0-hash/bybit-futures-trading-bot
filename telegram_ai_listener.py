@@ -176,17 +176,21 @@ def handle_message(message: dict):
         upnl = ctx["upnl"]
         open_pos = ctx["open_positions"]
         today_pnl = ctx["today_pnl"]
-        net_gain = equity - 1000.0
+        today_closed = ctx.get("today_closed", [])
+        peak_equity = 1212.71
+        peak_dd = equity - peak_equity
+        peak_dd_pct = (peak_dd / peak_equity) * 100
 
         status_msg = (
             "📊 <b>Bybit Live Account Status</b>\n\n"
             f"💰 <b>Equity:</b> <code>${equity:,.2f} USDT</code>\n"
             f"💼 <b>Wallet Balance:</b> <code>${wallet:,.2f} USDT</code>\n"
             f"📈 <b>Unrealized PnL:</b> <code>{upnl:+,.2f} USDT</code>\n"
-            f"📅 <b>Today Realized PnL:</b> <code>{today_pnl:+,.2f} USDT</code>\n"
-            f"🎯 <b>Baseline ($1k) Net:</b> <code>{net_gain:+,.2f} USDT ({((net_gain)/1000)*100:+.2f}%)</code>\n"
-            f"🟢 <b>Active Positions:</b> <code>{len(open_pos)} টি</code>\n\n"
-            "📡 <i>বট ২৪/৭ রিয়েল-টাইমে মার্কেট স্ক্যান করছে।</i>"
+            f"⛰️ <b>Peak Equity (HWM):</b> <code>${peak_equity:,.2f} USDT</code>\n"
+            f"📉 <b>Drawdown from Peak:</b> <code>{peak_dd_pct:.2f}% ({peak_dd:+,.2f} USDT)</code>\n"
+            f"📅 <b>Today Realized PnL:</b> <code>{today_pnl:+,.2f} USDT</code> ({len(today_closed)} trades)\n"
+            f"⚡ <b>Active Positions:</b> <code>{len(open_pos)} টি</code>\n\n"
+            "🛡️ <i>মোড: Path 1 Lockdown (BTC, ETH, SOL, SUI | ATR 1.5x)</i>"
         )
         send_telegram_reply(chat_id, status_msg, parse_mode="HTML")
         return
@@ -197,13 +201,16 @@ def handle_message(message: dict):
         equity = ctx["equity"]
         wallet = ctx["wallet"]
         upnl = ctx["upnl"]
-        net_gain = equity - 1000.0
+        peak_equity = 1212.71
+        peak_dd = equity - peak_equity
+        peak_dd_pct = (peak_dd / peak_equity) * 100
         bal_msg = (
             "💰 <b>Bybit Wallet & Capital Summary</b>\n\n"
             f"• <b>Total Equity:</b> <code>${equity:,.2f} USDT</code>\n"
             f"• <b>Available Balance:</b> <code>${wallet:,.2f} USDT</code>\n"
             f"• <b>Floating PnL:</b> <code>{upnl:+,.2f} USDT</code>\n"
-            f"• <b>Net from $1,000 Baseline:</b> <code>{net_gain:+,.2f} USDT</code>"
+            f"• <b>Peak Equity:</b> <code>${peak_equity:,.2f} USDT</code>\n"
+            f"• <b>Drawdown from Peak:</b> <code>{peak_dd_pct:.2f}% ({peak_dd:+,.2f} USDT)</code>"
         )
         send_telegram_reply(chat_id, bal_msg, parse_mode="HTML")
         return

@@ -112,16 +112,20 @@ def answer_user_query(query: str, context: dict) -> str:
     baseline = float(context.get("baseline", 1000.0))
     net_pnl = equity - baseline
 
+    peak_equity = 1212.71
+    peak_dd = equity - peak_equity
+    peak_dd_pct = (peak_dd / peak_equity) * 100 if peak_equity > 0 else 0.0
+
     # Format positions text
     if not positions:
-        pos_txt = "No active open positions. Bot is currently scanning Bybit markets 24/7."
+        pos_txt = "No active open positions. Bot is currently scanning Bybit markets."
     else:
         pos_lines = []
         for p in positions:
             sym = p.get("symbol")
             side = p.get("side", "").upper()
             size = p.get("size")
-            entry = p.get("entryPrice")
+            entry = p.get("entryPrice") or p.get("avgPrice")
             mark = p.get("markPrice")
             pnl = float(p.get("unrealisedPnl", 0.0))
             tp = p.get("takeProfit")
@@ -130,34 +134,39 @@ def answer_user_query(query: str, context: dict) -> str:
         pos_txt = "\n".join(pos_lines)
 
     # Format recent closed trades
-    if not today_closed:
-        trade_txt = "No closed trades recorded today yet."
+    recent_list = context.get("recent_closed") or today_closed
+    wins_today = sum(1 for t in (today_closed or []) if float(t.get("closedPnl", 0)) > 0)
+    losses_today = sum(1 for t in (today_closed or []) if float(t.get("closedPnl", 0)) <= 0)
+
+    if not recent_list:
+        trade_txt = "No closed trades recorded yet."
     else:
         t_lines = []
-        for t in today_closed[:6]:
+        for t in recent_list[:6]:
             sym = t.get("symbol")
             side = t.get("side", "").upper()
             pnl = float(t.get("closedPnl", 0))
-            t_lines.append(f"- {sym} ({side}): {pnl:+.2f} USDT")
+            t_lines.append(f"- {sym} ({side}): {pnl:+.2f} USDT [{'WIN/TP' if pnl > 0 else 'LOSS/SL'}]")
         trade_txt = "\n".join(t_lines)
 
     system_prompt = (
-        "You are an intelligent, friendly AI Assistant for the user's autonomous Bybit Futures trading bot. "
-        "You have direct real-time access to the user's live account data and market state.\n\n"
-        f"LIVE ACCOUNT CONTEXT:\n"
-        f"• Total Equity: ${equity:,.2f} USDT\n"
-        f"• Wallet Balance: ${wallet:,.2f} USDT\n"
-        f"• Unrealized PnL: ${upnl:+,.2f} USDT\n"
-        f"• Baseline Capital: ${baseline:,.2f} USDT (Net Return: {net_pnl:+,.2f} USDT / {((net_pnl)/baseline)*100:+.2f}%)\n"
+        "You are an honest, direct, professional AI Trading Assistant for the user's autonomous Bybit Futures trading bot. "
+        "The user is a serious trader. NEVER sugarcoat, NEVER hide losses, and NEVER give fake 'everything is great' hype.\n\n"
+        f"ACCOUNT FINANCIAL CONTEXT:\n"
+        f"• Total Current Equity: ${equity:,.2f} USDT\n"
+        f"• Available Wallet Balance: ${wallet:,.2f} USDT\n"
+        f"• Floating / Unrealized PnL: ${upnl:+,.2f} USDT\n"
+        f"• Account Peak (High-Water Mark): ${peak_equity:,.2f} USDT\n"
+        f"• Overall Drawdown from Peak: {peak_dd:+,.2f} USDT ({peak_dd_pct:.2f}%)\n"
         f"• Today Realized PnL: {today_pnl:+,.2f} USDT\n"
+        f"• Today Trades Summary: {len(today_closed)} total ({wins_today} Wins, {losses_today} Losses)\n"
         f"• Active Open Positions ({len(positions)}):\n{pos_txt}\n"
-        f"• Recent Closed Trades Today:\n{trade_txt}\n\n"
-        "INSTRUCTIONS:\n"
-        "1. Respond directly to the user's query.\n"
-        "2. If the user wrote in Bengali or Banglish, answer in natural, clear, professional Bengali with helpful emojis.\n"
-        "3. If the user wrote in English, reply in English.\n"
-        "4. Always cite accurate numbers strictly based on the live data above.\n"
-        "5. Keep the response concise, engaging, and easy to read on mobile Telegram."
+        f"• Recent Closed Trades:\n{trade_txt}\n\n"
+        "RESPONSE RULES:\n"
+        "1. Answer the user's specific question directly with exact numbers (trades count, wins/losses, closed PnL, open positions).\n"
+        "2. If the user asks in Bengali or Banglish ('apps er update dao', 'koyta trade hoilo', 'ki obostha'), answer in natural, clear, professional Bengali.\n"
+        "3. Acknowledge real losses and drawdown frankly — do not hide behind isolated wins or pretend the account is fine when in drawdown.\n"
+        "4. Keep it concise, organized, and beautifully formatted with bullet points for Telegram readability."
     )
 
     # 1. Try Groq (Fastest)
