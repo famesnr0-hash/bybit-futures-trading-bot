@@ -3,306 +3,329 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Bybit Autonomous Trading Terminal</title>
-    <!-- Official Lightweight Charts 4.1.3 -->
+    <title>Bybit Autonomous Trading Terminal - StockNow Pro</title>
+    <!-- Official TradingView Lightweight Charts 4.1.3 -->
     <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html, body {
             width: 100%;
             height: 100%;
-            background: #090d16;
-            color: #f1f5f9;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            overflow-x: hidden;
-            overflow-y: auto;
+            background: #131722;
+            color: #d1d4dc;
+            font-family: -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif;
+            overflow: hidden;
         }
 
-        /* Scrollbar aesthetics */
-        ::-webkit-scrollbar { width: 5px; height: 5px; }
-        ::-webkit-scrollbar-track { background: #0b0f19; }
-        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
-
-        /* Master Shell */
-        .app-shell {
-            display: flex;
-            flex-direction: column;
-            width: 100%;
-            min-height: 100vh;
-            padding: 8px 12px;
-            gap: 8px;
-        }
-
-        /* 1. TOP NAVBAR */
+        /* 1. TOP NAVBAR (StockNow / TradingView Header) */
         .top-navbar {
+            height: 40px;
+            background: #131722;
+            border-bottom: 1px solid #2a2e39;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            background: #101726;
-            border: 1px solid #1e293b;
-            border-radius: 8px;
-            padding: 6px 12px;
-            gap: 12px;
-            flex-wrap: wrap;
+            padding: 0 12px;
+            font-size: 13px;
         }
-        .brand-section {
+        .nav-left {
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 12px;
         }
-        .brand-title {
+        .brand-logo {
             font-size: 15px;
             font-weight: 800;
+            color: #2962ff;
             letter-spacing: -0.3px;
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
         }
         .status-dot {
-            display: inline-block;
             width: 8px;
             height: 8px;
-            background: #10b981;
+            background: #089981;
             border-radius: 50%;
-            box-shadow: 0 0 8px #10b981;
-            animation: pulse-green 2s infinite;
+            box-shadow: 0 0 8px #089981;
         }
-        @keyframes pulse-green {
-            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-            70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-        }
-
-        /* Symbol Selectors */
-        .sym-group {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            background: #090d16;
-            padding: 2px 4px;
-            border-radius: 6px;
-            border: 1px solid #1e293b;
-        }
-        .sym-pill {
-            background: transparent;
-            color: #94a3b8;
-            border: none;
-            padding: 4px 9px;
-            font-size: 11.5px;
+        .nav-sym-title {
             font-weight: 700;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: all 0.15s;
-        }
-        .sym-pill:hover { color: #f8fafc; background: #1e293b; }
-        .sym-pill.active { background: #2563eb; color: #ffffff; box-shadow: 0 0 8px rgba(37,99,235,0.4); }
-
-        /* Top Stats Pill */
-        .top-stats {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-size: 12px;
-        }
-        .stat-badge {
+            color: #f0f3fa;
             display: flex;
             align-items: center;
             gap: 6px;
-            background: #090d16;
-            padding: 4px 9px;
-            border-radius: 6px;
-            border: 1px solid #1e293b;
         }
-
-        /* Buttons */
-        .btn-drawer {
-            background: #1e293b;
-            color: #60a5fa;
-            border: 1px solid #334155;
-            padding: 5px 12px;
-            border-radius: 6px;
-            font-size: 12px;
-            font-weight: 700;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            transition: all 0.15s;
-        }
-        .btn-drawer:hover { background: #2563eb; color: #ffffff; border-color: #3b82f6; }
-
-        /* 2. MAIN TERMINAL CARD */
-        .terminal-card {
-            background: #101726;
-            border: 1px solid #1e293b;
-            border-radius: 8px;
-            padding: 8px 10px;
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            flex: 1;
-        }
-
-        /* Subheader Toolbar */
-        .chart-header-bar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 8px;
-            padding-bottom: 6px;
-            border-bottom: 1px solid #1e293b;
-        }
-        .chart-left-meta {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        .chart-sym-name {
-            font-size: 16px;
-            font-weight: 800;
-            color: #f8fafc;
-            letter-spacing: -0.2px;
-        }
-        .ohlc-text {
-            font-size: 11.5px;
-            color: #94a3b8;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        }
-
-        /* Toolbar Controls */
-        .ctrl-group {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-        .tf-btn, .ind-btn {
-            background: #090d16;
-            color: #94a3b8;
-            border: 1px solid #1e293b;
-            padding: 3px 8px;
-            border-radius: 4px;
-            font-size: 11px;
-            font-weight: 700;
-            cursor: pointer;
-            transition: all 0.15s;
-        }
-        .tf-btn:hover, .ind-btn:hover { background: #1e293b; color: #f8fafc; }
-        .tf-btn.active { background: #2563eb; color: #ffffff; border-color: #3b82f6; }
-        .ind-btn.active { background: #4f46e5; color: #ffffff; border-color: #6366f1; }
-
-        /* Live Position Alert Pill */
-        .live-pos-banner {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            background: #090d16;
-            border: 1px solid #1e293b;
-            border-left: 3px solid #3b82f6;
-            border-radius: 6px;
-            padding: 5px 10px;
-            font-size: 12px;
-            flex-wrap: wrap;
-            gap: 6px;
-        }
-
-        /* CHART CONTAINER WRAPPER */
-        .chart-box-wrapper {
-            position: relative;
-            width: 100%;
-            background: #090d16;
-            border-radius: 6px;
-            overflow: hidden;
-            border: 1px solid #1e293b;
-            display: flex;
-            flex-direction: column;
-        }
-        #pane_candles_holder {
-            position: relative;
-            width: 100%;
-            height: 400px;
-        }
-        #pane_sub_holder {
-            position: relative;
-            width: 100%;
-            height: 130px;
-            border-top: 1px solid #1e293b;
-        }
-        .sub-pane-badge {
-            position: absolute;
-            top: 4px;
-            left: 8px;
+        .badge-live {
+            background: rgba(8, 153, 129, 0.15);
+            color: #089981;
+            border: 1px solid rgba(8, 153, 129, 0.35);
             font-size: 10.5px;
             font-weight: 700;
             padding: 1px 6px;
             border-radius: 3px;
-            background: rgba(15, 23, 42, 0.85);
-            z-index: 10;
-            pointer-events: none;
         }
 
-        /* 3. COMPACT LIVE OPEN POSITIONS TABLE */
-        .pos-section {
-            background: #101726;
-            border: 1px solid #1e293b;
-            border-radius: 8px;
-            padding: 8px 10px;
-        }
-        .pos-header {
+        /* Timeframe Switcher */
+        .tf-group {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 6px;
+            gap: 2px;
+            background: #1e222d;
+            padding: 2px;
+            border-radius: 4px;
         }
-        .pos-title {
+        .tf-btn {
+            background: transparent;
+            color: #787b86;
+            border: none;
+            padding: 3px 8px;
+            font-size: 11.5px;
+            font-weight: 700;
+            border-radius: 3px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .tf-btn:hover { color: #d1d4dc; background: #2a2e39; }
+        .tf-btn.active { background: #2962ff; color: #ffffff; }
+
+        .nav-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .stat-pill {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            background: #1e222d;
+            border: 1px solid #2a2e39;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 11.5px;
+        }
+        .btn-drawer-toggle {
+            background: #2a2e39;
+            color: #2962ff;
+            border: 1px solid #363a45;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 11.5px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .btn-drawer-toggle:hover { background: #2962ff; color: #ffffff; }
+
+        /* 2. MASTER 3-COLUMN WORKSPACE */
+        .workspace {
+            display: flex;
+            width: 100vw;
+            height: calc(100vh - 40px);
+            overflow: hidden;
+        }
+
+        /* Left Drawing Toolbar (TradingView Strip) */
+        .left-toolstrip {
+            width: 36px;
+            min-width: 36px;
+            background: #131722;
+            border-right: 1px solid #2a2e39;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 6px 0;
+            gap: 4px;
+            user-select: none;
+        }
+        .tool-icon {
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #787b86;
             font-size: 13px;
-            font-weight: 800;
-            color: #f8fafc;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .tool-icon:hover { color: #f0f3fa; background: #2a2e39; }
+        .tool-icon.active { color: #2962ff; background: rgba(41, 98, 255, 0.15); }
+        .tool-sep { width: 20px; height: 1px; background: #2a2e39; margin: 4px 0; }
+
+        /* Center Main Chart Column */
+        .chart-column {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            background: #131722;
+            overflow: hidden;
+            border-right: 1px solid #2a2e39;
+        }
+
+        /* OHLC Sub-bar */
+        .chart-legend-bar {
+            height: 26px;
+            min-height: 26px;
+            background: #131722;
+            border-bottom: 1px solid #2a2e39;
+            display: flex;
+            align-items: center;
+            padding: 0 10px;
+            font-size: 11.5px;
+            color: #787b86;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            gap: 12px;
+            overflow: hidden;
+            white-space: nowrap;
+        }
+        .legend-val { color: #d1d4dc; font-weight: 600; }
+
+        /* 4 Stacked Chart Panes (StockNow Pro Parity) */
+        .charts-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            background: #131722;
+            position: relative;
+        }
+        .pane-box {
+            position: relative;
+            width: 100%;
+            border-bottom: 1px solid #2a2e39;
+        }
+        #pane_candles_box { height: 50%; min-height: 220px; }
+        #pane_vol_box { height: 14%; min-height: 65px; }
+        #pane_rsi_box {
+            height: 18%;
+            min-height: 75px;
+            background: linear-gradient(to bottom, #131722 0%, #131722 25%, rgba(126, 87, 194, 0.12) 30%, rgba(126, 87, 194, 0.12) 70%, #131722 75%, #131722 100%);
+        }
+        #pane_macd_box { height: 18%; min-height: 80px; border-bottom: none; }
+
+        .pane-label {
+            position: absolute;
+            top: 3px;
+            left: 8px;
+            font-size: 10.5px;
+            font-weight: 700;
+            z-index: 10;
+            pointer-events: none;
             display: flex;
             align-items: center;
             gap: 6px;
+            background: rgba(19, 23, 34, 0.85);
+            padding: 1px 6px;
+            border-radius: 3px;
         }
-        .pos-table-wrap {
-            overflow-x: auto;
-            width: 100%;
+
+        /* Bottom Active Position Bar */
+        .active-pos-bar {
+            height: 32px;
+            min-height: 32px;
+            background: #1e222d;
+            border-top: 1px solid #2a2e39;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 10px;
+            font-size: 11.5px;
+            color: #d1d4dc;
         }
-        table.pro-table {
+        .pos-badge {
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 10.5px;
+        }
+        .pos-buy { background: #089981; color: #ffffff; }
+        .pos-sell { background: #f23645; color: #ffffff; }
+
+        /* Right Sidebar (StockNow Top Shares / Watchlist Parity) */
+        .right-sidebar {
+            width: 270px;
+            min-width: 270px;
+            background: #131722;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .sidebar-header {
+            height: 32px;
+            min-height: 32px;
+            background: #171b26;
+            border-bottom: 1px solid #2a2e39;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 10px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #f0f3fa;
+        }
+        .watchlist-table-wrap {
+            flex: 1;
+            overflow-y: auto;
+        }
+        table.wl-table {
             width: 100%;
             border-collapse: collapse;
             font-size: 12px;
         }
-        table.pro-table th {
-            background: #090d16;
-            color: #64748b;
-            font-weight: 700;
+        table.wl-table th {
+            background: #171b26;
+            color: #787b86;
             font-size: 10.5px;
+            font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
             padding: 6px 8px;
             text-align: left;
-            border-bottom: 1px solid #1e293b;
+            border-bottom: 1px solid #2a2e39;
+            position: sticky;
+            top: 0;
+            z-index: 5;
         }
-        table.pro-table td {
-            padding: 7px 8px;
-            border-bottom: 1px solid #162032;
-            color: #e2e8f0;
+        table.wl-table td {
+            padding: 8px 8px;
+            border-bottom: 1px solid #1e222d;
+            color: #d1d4dc;
         }
-        table.pro-table tr.pos-row:hover {
-            background: #162032;
-            cursor: pointer;
-        }
-        .pos-pill {
-            padding: 2px 6px;
-            border-radius: 3px;
-            font-size: 10.5px;
-            font-weight: 800;
-            display: inline-block;
-        }
-        .pill-buy { background: #065f46; color: #34d399; }
-        .pill-sell { background: #7f1d1d; color: #f87171; }
+        table.wl-table tr:hover { background: #1e222d; cursor: pointer; }
+        table.wl-table tr.active { background: rgba(41, 98, 255, 0.15); }
 
-        /* 4. SLIDE-OVER DRAWER (6 TABS) */
+        /* Right Sidebar Bottom Details Card */
+        .sidebar-bottom-panel {
+            background: #171b26;
+            border-top: 1px solid #2a2e39;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .panel-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11.5px;
+        }
+        .panel-lbl { color: #787b86; }
+        .panel-val { font-weight: 700; color: #f0f3fa; }
+
+        /* SLIDE-OVER DRAWER FOR DEEP STATS & JOURNAL */
+        .drawer-backdrop {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0,0,0,0.65);
+            backdrop-filter: blur(2px);
+            z-index: 9999;
+            display: none;
+        }
+        .drawer-backdrop.active { display: block; }
         .sidebar-drawer {
             position: fixed;
             top: 0;
@@ -310,530 +333,299 @@
             width: 420px;
             max-width: 92vw;
             height: 100vh;
-            background: #0d131f;
-            border-left: 1px solid #1e293b;
+            background: #131722;
+            border-left: 1px solid #2a2e39;
             z-index: 10000;
             display: flex;
-            transition: right 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: right 0.25s cubic-bezier(0.16, 1, 0.3, 1);
             box-shadow: -8px 0 30px rgba(0,0,0,0.8);
         }
         .sidebar-drawer.open { right: 0 !important; }
-        .drawer-backdrop {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            background: rgba(0,0,0,0.6);
-            backdrop-filter: blur(2px);
-            z-index: 9999;
-            display: none;
-            opacity: 0;
-            transition: opacity 0.2s ease;
-        }
-        .drawer-backdrop.active { display: block !important; opacity: 1 !important; }
+        .drawer-content { flex: 1; padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .drawer-dock { width: 44px; background: #171b26; border-left: 1px solid #2a2e39; display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 6px; }
+        .dock-btn { width: 34px; height: 34px; border-radius: 4px; background: transparent; border: none; color: #787b86; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .dock-btn:hover { background: #2a2e39; color: #f0f3fa; }
+        .dock-btn.active { background: #2962ff; color: #ffffff; }
 
-        .sidebar-content {
-            flex: 1;
-            min-width: 0;
-            padding: 12px;
-            overflow-y: auto;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-        .icon-dock {
-            width: 44px;
-            min-width: 44px;
-            background: #090d16;
-            border-left: 1px solid #1e293b;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding: 8px 0;
-            gap: 6px;
-        }
-        .dock-btn {
-            width: 36px;
-            height: 36px;
-            border-radius: 6px;
-            background: transparent;
+        .btn-action {
+            background: #2962ff;
+            color: #ffffff;
             border: none;
-            color: #64748b;
-            font-size: 17px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: all 0.15s;
-            position: relative;
-        }
-        .dock-btn:hover { background: #1e293b; color: #f8fafc; }
-        .dock-btn.active { background: #2563eb; color: #ffffff; box-shadow: 0 0 10px rgba(37,99,235,0.5); }
-        .dock-btn .tooltip {
-            display: none;
-            position: absolute;
-            right: 48px;
-            background: #020617;
-            border: 1px solid #334155;
-            color: #f8fafc;
-            font-size: 11px;
-            padding: 3px 7px;
+            padding: 5px 10px;
             border-radius: 4px;
-            white-space: nowrap;
-            z-index: 100;
-            font-weight: 600;
-        }
-        .dock-btn:hover .tooltip { display: block; }
-
-        /* Drawer Panels */
-        .panel-card {
-            background: #101726;
-            border: 1px solid #1e293b;
-            border-radius: 6px;
-            padding: 10px;
-        }
-        .card-title { color: #94a3b8; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 2px; }
-        .card-value { font-size: 18px; font-weight: 800; color: #f8fafc; }
-        .card-sub { font-size: 11px; color: #64748b; margin-top: 2px; }
-        .segmented-control {
-            display: flex;
-            background: #090d16;
-            border-radius: 5px;
-            padding: 2px;
-            gap: 2px;
-            margin-bottom: 6px;
-            border: 1px solid #1e293b;
-        }
-        .segment-btn {
-            flex: 1;
-            padding: 5px;
-            text-align: center;
             font-size: 11px;
             font-weight: 700;
-            border-radius: 4px;
-            cursor: pointer;
-            border: none;
-            background: transparent;
-            color: #94a3b8;
-            transition: all 0.15s;
-        }
-        .segment-btn.active { background: #2563eb; color: #ffffff; }
-
-        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
-        .stat-box { background: #090d16; padding: 5px; border-radius: 4px; text-align: center; border: 1px solid #1e293b; }
-        .stat-lbl { font-size: 9px; color: #94a3b8; font-weight: 600; text-transform: uppercase; }
-        .stat-val { font-size: 11px; color: #f8fafc; font-weight: 700; margin-top: 1px; }
-
-        .watchlist-card {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 7px 9px;
-            border-radius: 5px;
-            background: #101726;
-            cursor: pointer;
-            border: 1px solid #1e293b;
-            transition: all 0.15s;
-            margin-bottom: 5px;
-        }
-        .watchlist-card:hover { background: #1e293b; border-color: #3b82f6; }
-
-        .btn {
-            background: #2563eb;
-            color: white;
-            padding: 6px 12px;
-            border-radius: 5px;
             text-decoration: none;
-            font-weight: 600;
+            cursor: pointer;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 5px;
-            border: none;
-            font-size: 11.5px;
-            cursor: pointer;
-            transition: all 0.15s;
+            gap: 4px;
         }
-        .btn:hover { background: #1d4ed8; }
-        .btn-outline { background: #090d16; border: 1px solid #334155; color: #60a5fa; }
-        .btn-outline:hover { background: #1e293b; color: #ffffff; }
+        .btn-action:hover { background: #1e53e5; }
+        .btn-action-outline { background: #1e222d; color: #2962ff; border: 1px solid #2a2e39; }
+        .btn-action-outline:hover { background: #2a2e39; color: #ffffff; }
     </style>
 </head>
 <body>
-    <div class="app-shell">
-        <!-- 1. TOP NAVBAR -->
-        <header class="top-navbar">
-            <div class="brand-section">
+    <!-- 1. TOP NAVBAR -->
+    <header class="top-navbar">
+        <div class="nav-left">
+            <div class="brand-logo">
                 <span class="status-dot"></span>
-                <span class="brand-title">🤖 Bybit Terminal <span style="font-size:11px; font-weight:600; color:#34d399; background:#065f46; padding:1px 6px; border-radius:3px;">LIVE 24/7</span></span>
+                <span>StockNow Pro</span>
+            </div>
+            <div class="nav-sym-title">
+                <span id="chartSymbolTitle" style="font-size:14px; color:#f0f3fa;">BTCUSDT</span>
+                <span class="badge-live">BYBIT PERP</span>
+                <span id="chartIntervalBadge" style="color:#787b86; font-size:11.5px; font-weight:700;">15m</span>
+            </div>
+            <!-- Timeframe selector -->
+            <div class="tf-group">
+                <button class="tf-btn active" onclick="switchInterval('15', this)">15m</button>
+                <button class="tf-btn" onclick="switchInterval('60', this)">1H</button>
+                <button class="tf-btn" onclick="switchInterval('240', this)">4H</button>
+            </div>
+        </div>
+
+        <div class="nav-right">
+            <div class="stat-pill">
+                <span style="color:#787b86; font-size:10.5px;">EQUITY:</span>
+                <strong style="color:#f0f3fa;">$__EQUITY__</strong>
+            </div>
+            <div class="stat-pill">
+                <span style="color:#787b86; font-size:10.5px;">TODAY:</span>
+                <strong style="color:__TODAY_PNL_COLOR__;">__TODAY_REALIZED_PNL__ USDT (__TODAY_ROI_PCT__%)</strong>
+            </div>
+            <button class="btn-drawer-toggle" onclick="toggleDrawer()">
+                <span>◨ Stats & Journal</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 2. MASTER 3-COLUMN WORKSPACE -->
+    <div class="workspace">
+        <!-- LEFT DRAWING TOOLBAR -->
+        <aside class="left-toolstrip">
+            <div class="tool-icon active" title="Crosshair">✛</div>
+            <div class="tool-icon" title="Trend Line">╱</div>
+            <div class="tool-icon" title="Fibonacci">≡</div>
+            <div class="tool-sep"></div>
+            <div class="tool-icon" title="Brush">✎</div>
+            <div class="tool-icon" title="Text">T</div>
+            <div class="tool-sep"></div>
+            <div class="tool-icon" title="Measure">📏</div>
+            <div class="tool-icon" title="Zoom In">🔍</div>
+            <div class="tool-icon" title="Clear">🗑</div>
+        </aside>
+
+        <!-- CENTER CHART COLUMN: 4 SYNCHRONIZED PANES (CANDLE, VOL, RSI, MACD) -->
+        <main class="chart-column">
+            <!-- OHLC Sub-bar -->
+            <div class="chart-legend-bar" id="ohlc_legend">
+                <span>BTCUSDT 15m</span>
+                <span>O: <span class="legend-val">--</span></span>
+                <span>H: <span class="legend-val">--</span></span>
+                <span>L: <span class="legend-val">--</span></span>
+                <span>C: <span class="legend-val">--</span></span>
+                <span>Vol: <span class="legend-val">--</span></span>
+                <span>EMA (20): <span class="legend-val" style="color:#2962ff;">--</span></span>
             </div>
 
-            <!-- Center Watchlist Symbol Pills -->
-            <div class="sym-group" id="symbolTabs">
-                __SYMBOL_TABS_HTML__
-            </div>
-
-            <!-- Right Quick Stats & Drawer Trigger -->
-            <div class="top-stats">
-                <div class="stat-badge">
-                    <span style="color:#64748b; font-size:10.5px;">EQUITY:</span>
-                    <strong style="color:#f8fafc; font-size:12px;">$__EQUITY__</strong>
-                </div>
-                <div class="stat-badge">
-                    <span style="color:#64748b; font-size:10.5px;">TODAY:</span>
-                    <strong style="color:__TODAY_PNL_COLOR__; font-size:12px;">__TODAY_REALIZED_PNL__ USDT (__TODAY_ROI_PCT__%)</strong>
-                </div>
-                <button id="drawerToggleBtn" class="btn-drawer" onclick="toggleDrawer()">
-                    <span>◨ Stats & Journal</span>
-                </button>
-            </div>
-        </header>
-
-        <!-- 2. MAIN TERMINAL CARD -->
-        <main class="terminal-card">
-            <!-- Header Toolbar: Title, OHLC, Timeframes & Indicator Switcher -->
-            <div class="chart-header-bar">
-                <div class="chart-left-meta">
-                    <span id="chartSymbolTitle" class="chart-sym-name">BTCUSDT</span>
-                    <span id="chartIntervalBadge" style="background:#2563eb; color:#fff; font-size:10px; font-weight:800; padding:2px 5px; border-radius:3px;">15m</span>
-                    <span id="ohlc_legend" class="ohlc-text">Hover crosshair for candle details</span>
-                </div>
-
-                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                    <!-- Timeframe Group -->
-                    <div class="ctrl-group">
-                        <span style="font-size:10.5px; color:#64748b; font-weight:700;">TF:</span>
-                        <button class="tf-btn active" onclick="switchInterval('15', this)">15m</button>
-                        <button class="tf-btn" onclick="switchInterval('60', this)">1H</button>
-                        <button class="tf-btn" onclick="switchInterval('240', this)">4H</button>
+            <!-- 4 Panes Container -->
+            <div class="charts-container" id="chartsContainer">
+                <!-- Pane 1: Candlesticks (50% height) -->
+                <div class="pane-box" id="pane_candles_box">
+                    <div class="pane-label" style="color:#2962ff;">
+                        <span>BTCUSDT</span> • <span>EMA (20)</span>
                     </div>
+                    <div id="pane_candles" style="width:100%; height:100%;"></div>
+                </div>
 
-                    <!-- Indicator Switcher Group (Single Sub-Pane Toggle) -->
-                    <div class="ctrl-group">
-                        <span style="font-size:10.5px; color:#64748b; font-weight:700;">SUB:</span>
-                        <button id="btn_ind_rsi" class="ind-btn active" onclick="switchIndicator('rsi', this)">🟣 RSI (14)</button>
-                        <button id="btn_ind_macd" class="ind-btn" onclick="switchIndicator('macd', this)">⚡ MACD</button>
-                        <button id="btn_ind_hide" class="ind-btn" onclick="switchIndicator('none', this)">✕ Hide</button>
+                <!-- Pane 2: Volume 20 SMA (14% height) -->
+                <div class="pane-box" id="pane_vol_box">
+                    <div class="pane-label" style="color:#00bcd4;">
+                        <span>Volume 20 SMA</span>
                     </div>
+                    <div id="pane_vol" style="width:100%; height:100%;"></div>
+                </div>
+
+                <!-- Pane 3: RSI 14 with 30-70 Shaded Cloud (18% height) -->
+                <div class="pane-box" id="pane_rsi_box">
+                    <div class="pane-label" style="color:#7e57c2;">
+                        <span>RSI (14)</span>
+                    </div>
+                    <div id="pane_rsi" style="width:100%; height:100%;"></div>
+                </div>
+
+                <!-- Pane 4: MACD 12 26 9 with Histogram (18% height) -->
+                <div class="pane-box" id="pane_macd_box">
+                    <div class="pane-label" style="color:#2962ff;">
+                        <span>MACD (12, 26, 9)</span>
+                    </div>
+                    <div id="pane_macd" style="width:100%; height:100%;"></div>
                 </div>
             </div>
 
-            <!-- Active Position Alert Banner directly above Chart -->
-            <div class="live-pos-banner" id="chartOverlayInfo">
-                <div id="posStatusText" style="font-weight:600;">Scanning Bybit Linear Markets...</div>
-                <div style="color:#64748b; font-size:11px; display:flex; gap:10px;">
+            <!-- Bottom Active Trade Status Strip -->
+            <div class="active-pos-bar" id="bottomPosBar">
+                <div id="posStatusText" style="display:flex; align-items:center; gap:8px;">
+                    <span>Scanning Bybit Linear Markets 24/7...</span>
+                </div>
+                <div style="display:flex; gap:12px; color:#787b86; font-size:11px;">
                     <span>🔵 Entry</span>
                     <span>🟢 TP (3.0x ATR)</span>
                     <span>🔴 SL (1.5x ATR)</span>
-                    <span style="color:#0284c7;">🔷 EMA 20</span>
-                    <span style="color:#06b6d4;">📊 Vol (Overlay)</span>
-                </div>
-            </div>
-
-            <!-- Master Unified Chart Box: Main Candlestick Chart (with volume overlay) + Single Sub-Pane -->
-            <div class="chart-box-wrapper" id="lw_chart_container">
-                <div id="pane_candles_holder">
-                    <div id="pane_candles" style="width:100%; height:100%;"></div>
-                </div>
-                <div id="pane_sub_holder">
-                    <div id="sub_pane_badge" class="sub-pane-badge" style="color:#c084fc;">RSI (14)</div>
-                    <div id="pane_sub" style="width:100%; height:100%;"></div>
+                    <span>Cloud: Frankfurt</span>
                 </div>
             </div>
         </main>
 
-        <!-- 3. COMPACT LIVE OPEN POSITIONS TABLE (Immediately visible on 100vh) -->
-        <section class="pos-section">
-            <div class="pos-header">
-                <span class="pos-title">🟢 Active Open Positions (__POS_COUNT__)</span>
-                <span style="font-size:11px; color:#64748b;">Bybit UTA 5x Cross • Real-Time Mark & PnL</span>
+        <!-- RIGHT WATCHLIST & DETAILS SIDEBAR (StockNow Top Shares Parity) -->
+        <aside class="right-sidebar">
+            <div class="sidebar-header">
+                <span>🔥 Active Watchlist</span>
+                <span style="font-size:10.5px; color:#787b86;">Bybit V5</span>
             </div>
-            <div class="pos-table-wrap">
-                <table class="pro-table">
+
+            <div class="watchlist-table-wrap">
+                <table class="wl-table">
                     <thead>
                         <tr>
                             <th>Symbol</th>
-                            <th>Side</th>
-                            <th>Size</th>
-                            <th>Entry Price</th>
-                            <th>Mark Price</th>
-                            <th>Unrealized PnL</th>
-                            <th>Take Profit (TP)</th>
-                            <th>Stop Loss (SL)</th>
-                            <th>Liquidation</th>
+                            <th style="text-align:right;">Last</th>
+                            <th style="text-align:right;">Chg%</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        __POS_ROWS_HTML__
+                    <tbody id="watchlistTbody">
+                        __WATCHLIST_ROWS_HTML__
                     </tbody>
                 </table>
             </div>
-        </section>
+
+            <!-- Active Position Details Box -->
+            <div class="sidebar-bottom-panel">
+                <div style="font-size:11.5px; font-weight:800; color:#f0f3fa; margin-bottom:2px; display:flex; justify-content:space-between;">
+                    <span>💼 Live Position</span>
+                    <span id="active_side_badge" class="pos-badge pos-buy">RUNNING</span>
+                </div>
+                <div id="active_pos_details_content">
+                    <div class="panel-row"><span class="panel-lbl">Symbol</span><span class="panel-val" id="sb_sym">BTCUSDT</span></div>
+                    <div class="panel-row"><span class="panel-lbl">Entry Price</span><span class="panel-val" id="sb_entry">$60,158.40</span></div>
+                    <div class="panel-row"><span class="panel-lbl">Mark Price</span><span class="panel-val" id="sb_mark">$60,118.60</span></div>
+                    <div class="panel-row"><span class="panel-lbl">Take Profit</span><span class="panel-val" style="color:#089981;" id="sb_tp">$61,283.00</span></div>
+                    <div class="panel-row"><span class="panel-lbl">Stop Loss</span><span class="panel-val" style="color:#f23645;" id="sb_sl">$59,384.90</span></div>
+                    <div class="panel-row" style="margin-top:2px; padding-top:4px; border-top:1px solid #2a2e39;">
+                        <span class="panel-lbl">Unrealized PnL</span>
+                        <span class="panel-val" id="sb_upnl" style="font-size:13px; font-weight:800; color:__UPNL_COLOR__;">__UPNL__ USDT</span>
+                    </div>
+                </div>
+                <div style="display:flex; gap:4px; margin-top:4px;">
+                    <a href="/download-journal" class="btn-action" style="flex:1;">📥 Trades CSV</a>
+                    <a href="/download-daily-ledger" class="btn-action btn-action-outline" style="flex:1;">📅 Ledger</a>
+                </div>
+            </div>
+        </aside>
     </div>
 
-    <!-- 4. SLIDE-OVER DRAWER (6 Dedicated Tabs + StockNow Icon Strip) -->
+    <!-- 3. SLIDE-OVER DRAWER (6 Dedicated Tabs + StockNow Icon Strip) -->
     <div id="drawerBackdrop" class="drawer-backdrop" onclick="closeDrawer()"></div>
     <div class="sidebar-drawer" id="sidebarDrawer">
-        <!-- Content Pane of the Active Tab -->
-        <div class="sidebar-content" id="sidebarContent">
-            <!-- Header with Close Button -->
-            <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:6px; border-bottom:1px solid #1e293b;">
-                <span style="font-weight:800; font-size:13.5px; color:#f8fafc;">📊 Terminal Analytics</span>
-                <button onclick="closeDrawer()" style="background:#1e293b; border:1px solid #334155; color:#94a3b8; font-size:12px; font-weight:700; padding:3px 8px; border-radius:4px; cursor:pointer;">✕ Close</button>
+        <div class="drawer-content" id="sidebarContent">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:6px; border-bottom:1px solid #2a2e39;">
+                <span style="font-weight:800; font-size:13.5px; color:#f0f3fa;">📊 Terminal Analytics</span>
+                <button onclick="closeDrawer()" style="background:#2a2e39; border:none; color:#787b86; font-size:12px; font-weight:700; padding:3px 8px; border-radius:4px; cursor:pointer;">✕ Close</button>
             </div>
 
             <!-- TAB 1: PORTFOLIO -->
             <div id="tab_pane_portfolio" class="tab-pane">
-                <div style="font-size:13px; font-weight:800; color:#f8fafc; margin-bottom:6px;">💼 Portfolio & Capital</div>
-                
-                <div class="segmented-control">
-                    <button id="btn_today_view" class="segment-btn active" onclick="switchPortfolioView('today')">📅 Today (24H)</button>
-                    <button id="btn_total_view" class="segment-btn" onclick="switchPortfolioView('total')">🌐 All-Time (Total)</button>
+                <div style="font-size:13px; font-weight:800; color:#f0f3fa; margin-bottom:6px;">💼 Capital & PnL</div>
+                <div style="background:#171b26; border:1px solid #2a2e39; border-radius:6px; padding:10px; margin-bottom:8px;">
+                    <div style="color:#787b86; font-size:11px; font-weight:700; text-transform:uppercase;">Today's Session</div>
+                    <div style="font-size:18px; font-weight:800; color:__TODAY_PNL_COLOR__;">__TODAY_REALIZED_PNL__ USDT</div>
+                    <div style="font-size:11px; font-weight:700; color:__TODAY_PNL_COLOR__;">Return: __TODAY_ROI_PCT__%</div>
+                    <div style="font-size:11px; color:#787b86; margin-top:3px;">Trades: __TODAY_TOTAL__ (__TODAY_WINS__W / __TODAY_LOSSES__L) • Win Rate: __TODAY_WIN_RATE__%</div>
                 </div>
 
-                <div id="card_today_metrics" class="panel-card">
-                    <div class="card-title">Today's Realized Session</div>
-                    <div class="card-value" style="color: __TODAY_PNL_COLOR__;">__TODAY_REALIZED_PNL__ USDT</div>
-                    <div class="card-sub" style="font-weight:700; color:__TODAY_PNL_COLOR__;">Today's Return: __TODAY_ROI_PCT__%</div>
-                    <div class="card-sub">Trades Closed Today: __TODAY_TOTAL__ (__TODAY_WINS__W / __TODAY_LOSSES__L)</div>
-                    <div class="card-sub" style="color:#38bdf8;">Today's Win Rate: __TODAY_WIN_RATE__%</div>
+                <div style="background:#171b26; border:1px solid #2a2e39; border-radius:6px; padding:10px; margin-bottom:8px;">
+                    <div style="color:#787b86; font-size:11px; font-weight:700; text-transform:uppercase;">All-Time Equity</div>
+                    <div style="font-size:18px; font-weight:800; color:#f0f3fa;">$__EQUITY__</div>
+                    <div style="font-size:11px; font-weight:700; color:__NET_GAIN_COLOR__;">Net Gain: __TOTAL_NET_GAIN__ USDT (__TOTAL_ROI_PCT__%)</div>
+                    <div style="font-size:11px; color:#787b86; margin-top:3px;">All-Time Win Rate: __ALL_TIME_WIN_RATE__% (__ALL_TIME_WINS__W / __ALL_TIME_LOSSES__L)</div>
                 </div>
 
-                <div id="card_total_metrics" class="panel-card" style="display:none;">
-                    <div class="card-title">All-Time Total Equity</div>
-                    <div class="card-value">$__EQUITY__</div>
-                    <div class="card-sub" style="color: __NET_GAIN_COLOR__; font-weight:700; font-size:12px;">Net Gain: __TOTAL_NET_GAIN__ USDT (__TOTAL_ROI_PCT__%)</div>
-                    <div class="card-sub">Initial Capital: $__STARTING_CAP__ USDT</div>
-                    <div class="card-sub" style="color:#38bdf8; margin-top:2px;">All-Time Win Rate: __ALL_TIME_WIN_RATE__% (__ALL_TIME_WINS__W / __ALL_TIME_LOSSES__L)</div>
-                </div>
-
-                <div class="panel-card">
-                    <div class="card-title">Floating Unrealized PnL</div>
-                    <div class="card-value" style="color: __UPNL_COLOR__;">__UPNL__ USDT</div>
-                    <div class="card-sub">__POS_COUNT__ Running Position(s)</div>
-                </div>
-
-                <div style="display:flex; flex-direction:column; gap:5px; margin-top:4px;">
-                    <button onclick="window.location.reload();" class="btn btn-outline" style="width:100%;">🔄 Refresh Data</button>
-                    <a href="/download-journal" class="btn" style="width:100%;">📥 Closed Trades (CSV)</a>
-                    <a href="/download-executions" class="btn btn-outline" style="width:100%;">📜 Execution Fills (CSV)</a>
+                <div style="display:flex; flex-direction:column; gap:5px;">
+                    <button onclick="window.location.reload();" class="btn-action btn-action-outline" style="width:100%;">🔄 Refresh Terminal</button>
+                    <a href="/download-journal" class="btn-action" style="width:100%;">📥 Closed Trades (CSV)</a>
+                    <a href="/download-executions" class="btn-action btn-action-outline" style="width:100%;">📜 Execution Fills (CSV)</a>
                 </div>
             </div>
 
             <!-- TAB 2: ACTIVE TRADE -->
             <div id="tab_pane_active" class="tab-pane" style="display:none;">
-                <div style="font-size:13px; font-weight:800; color:#f8fafc; margin-bottom:6px;">📊 Active Trade Details</div>
-                <div class="panel-card">
-                    <div class="card-title">Selected Asset</div>
-                    <div class="card-value" id="active_tab_sym">BTCUSDT</div>
-                    <div id="active_tab_pos_details" style="margin-top:6px; font-size:11.5px; color:#94a3b8; line-height:1.6;">
-                        Loading trade details...
-                    </div>
+                <div style="font-size:13px; font-weight:800; color:#f0f3fa; margin-bottom:6px;">📊 Position Details</div>
+                <div id="active_drawer_details" style="font-size:12px; color:#787b86; line-height:1.6; background:#171b26; padding:10px; border-radius:6px; border:1px solid #2a2e39;">
+                    Loading position details...
                 </div>
             </div>
 
-            <!-- TAB 3: WATCHLIST -->
-            <div id="tab_pane_watchlist" class="tab-pane" style="display:none;">
-                <div style="font-size:13px; font-weight:800; color:#f8fafc; margin-bottom:6px;">🏢 Active Watchlist (5 Assets)</div>
-                <div style="font-size:11px; color:#94a3b8; margin-bottom:6px;">Click coin to switch chart:</div>
-                __WATCHLIST_ROWS_HTML__
-            </div>
-
-            <!-- TAB 4: BOT ENGINE & RISK -->
+            <!-- TAB 3: ENGINE & RISK -->
             <div id="tab_pane_engine" class="tab-pane" style="display:none;">
-                <div style="font-size:13px; font-weight:800; color:#f8fafc; margin-bottom:6px;">⚙️ Engine & Risk Rules</div>
-                <div class="panel-card" style="line-height:1.7; font-size:11.5px;">
-                    <div><b>Status:</b> <span style="color:#10b981;">● Active (24/7 Scanning)</span></div>
+                <div style="font-size:13px; font-weight:800; color:#f0f3fa; margin-bottom:6px;">⚙️ Engine & Safety</div>
+                <div style="background:#171b26; border:1px solid #2a2e39; border-radius:6px; padding:10px; font-size:11.5px; line-height:1.8;">
+                    <div><b>Status:</b> <span style="color:#089981;">● Active (24/7 Scanning)</span></div>
                     <div><b>Mode:</b> Bybit UTA Demo</div>
-                    <div><b>ATR Multiplier:</b> <span style="color:#38bdf8; font-weight:700;">1.5x (R:R 2.0 Target)</span></div>
-                    <div><b>Asset Scope:</b> <span style="color:#a78bfa; font-weight:700;">Locked to 5 Majors</span></div>
+                    <div><b>ATR Multiplier:</b> <span style="color:#2962ff; font-weight:700;">1.5x (R:R 2.0 Target)</span></div>
+                    <div><b>Majors Universe:</b> BTC, ETH, SOL, SUI, XAU</div>
                     <div><b>Max Positions:</b> 3 Concurrent Slots</div>
-                    <div><b>Daily Circuit Breaker:</b> 5.0% Max Daily Loss</div>
-                    <div><b>Server Cloud:</b> Render (Frankfurt, Germany)</div>
+                    <div><b>Daily Drawdown Circuit:</b> 5.0% Max Loss</div>
+                    <div><b>Cloud Server:</b> Render (Frankfurt, Germany)</div>
                 </div>
             </div>
 
-            <!-- TAB 5: BTC & GOLD STATS -->
-            <div id="tab_pane_stats" class="tab-pane" style="display:none;">
-                <div style="font-size:13px; font-weight:800; color:#f8fafc; margin-bottom:6px;">🪙 Market Depth & Stats</div>
-                
-                <!-- BTC BOX -->
-                <div class="panel-card" style="margin-bottom:8px;">
-                    <div style="display:flex; justify-content:space-between;">
-                        <div>
-                            <span style="font-size:14px; font-weight:800; color:#f8fafc;">BTCUSDT.P</span>
-                            <div style="font-size:10px; color:#64748b;">Bybit Linear Perpetual</div>
-                        </div>
-                        <div style="text-align:right;">
-                            <div style="font-size:15px; font-weight:800; color:#f8fafc;">$__BTC_LAST__</div>
-                            <div style="font-size:11px; font-weight:700; color:__BTC_CHG_COLOR__;">__BTC_DIFF__ (__BTC_CHG__%)</div>
-                        </div>
-                    </div>
-                    <div style="margin: 8px 0 4px 0;">
-                        <div style="display:flex; justify-content:space-between; font-size:10px; color:#94a3b8;">
-                            <span>$__BTC_LOW__</span>
-                            <span>Day's Range</span>
-                            <span>$__BTC_HIGH__</span>
-                        </div>
-                        <div style="height:5px; background:#1e293b; border-radius:3px; position:relative; margin-top:2px; overflow:hidden;">
-                            <div style="position:absolute; left:0; width:__BTC_DAY_PCT__%; height:100%; background:linear-gradient(90deg, #3b82f6, #10b981);"></div>
-                        </div>
-                    </div>
-                    <div class="stats-grid">
-                        <div class="stat-box"><div class="stat-lbl">Open</div><div class="stat-val">$__BTC_OPEN__</div></div>
-                        <div class="stat-box"><div class="stat-lbl">High</div><div class="stat-val">$__BTC_HIGH__</div></div>
-                        <div class="stat-box"><div class="stat-lbl">Low</div><div class="stat-val">$__BTC_LOW__</div></div>
-                        <div class="stat-box"><div class="stat-lbl">24h Vol</div><div class="stat-val">__BTC_VOL__</div></div>
-                        <div class="stat-box"><div class="stat-lbl">Turnover</div><div class="stat-val">$__BTC_TURNOVER__B</div></div>
-                        <div class="stat-box"><div class="stat-lbl">Bot Mode</div><div class="stat-val" style="color:#10b981;">Active</div></div>
-                    </div>
-                </div>
-
-                <!-- GOLD BOX -->
-                <div class="panel-card">
-                    <div style="display:flex; justify-content:space-between;">
-                        <div>
-                            <span style="font-size:14px; font-weight:800; color:#f8fafc;">🥇 XAUUSDT.P</span>
-                            <div style="font-size:10px; color:#64748b;">Gold Perpetual Contract</div>
-                        </div>
-                        <div style="text-align:right;">
-                            <div style="font-size:15px; font-weight:800; color:#f8fafc;">$__XAU_LAST__</div>
-                            <div style="font-size:11px; font-weight:700; color:__XAU_CHG_COLOR__;">__XAU_DIFF__ (__XAU_CHG__%)</div>
-                        </div>
-                    </div>
-                    <div style="margin: 8px 0 4px 0;">
-                        <div style="display:flex; justify-content:space-between; font-size:10px; color:#94a3b8;">
-                            <span>$__XAU_LOW__</span>
-                            <span>Day's Range</span>
-                            <span>$__XAU_HIGH__</span>
-                        </div>
-                        <div style="height:5px; background:#1e293b; border-radius:3px; position:relative; margin-top:2px; overflow:hidden;">
-                            <div style="position:absolute; left:0; width:__XAU_DAY_PCT__%; height:100%; background:linear-gradient(90deg, #f59e0b, #10b981);"></div>
-                        </div>
-                    </div>
-                    <div class="stats-grid">
-                        <div class="stat-box"><div class="stat-lbl">Open</div><div class="stat-val">$__XAU_OPEN__</div></div>
-                        <div class="stat-box"><div class="stat-lbl">High</div><div class="stat-val">$__XAU_HIGH__</div></div>
-                        <div class="stat-box"><div class="stat-lbl">Low</div><div class="stat-val">$__XAU_LOW__</div></div>
-                        <div class="stat-box"><div class="stat-lbl">24h Vol</div><div class="stat-val">__XAU_VOL__</div></div>
-                        <div class="stat-box"><div class="stat-lbl">Turnover</div><div class="stat-val">$__XAU_TURNOVER__M</div></div>
-                        <div class="stat-box"><div class="stat-lbl">Bot Mode</div><div class="stat-val" style="color:#a78bfa;">Active</div></div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- TAB 6: TRADING JOURNAL -->
+            <!-- TAB 4: JOURNAL & LEDGER -->
             <div id="tab_pane_journal" class="tab-pane" style="display:none;">
-                <div style="font-size:13px; font-weight:800; color:#f8fafc; margin-bottom:6px;">📖 Journal & Daily Ledger</div>
-                
-                <div style="display:flex; gap:4px; margin-bottom:6px;">
-                    <a href="/download-daily-ledger" class="btn" style="flex:1; padding:4px; font-size:10px;">📅 Ledger CSV</a>
-                    <a href="/download-journal" class="btn btn-outline" style="flex:1; padding:4px; font-size:10px;">📥 Trades CSV</a>
-                    <a href="/download-executions" class="btn btn-outline" style="flex:1; padding:4px; font-size:10px;">📜 Fills CSV</a>
-                </div>
-
-                <div class="segmented-control" style="margin-bottom:6px;">
-                    <button id="btn_journal_ledger" class="segment-btn active" onclick="switchJournalSubView('ledger')">📅 Daily Ledger</button>
-                    <button id="btn_journal_history" class="segment-btn" onclick="switchJournalSubView('history')">📜 Trade History</button>
-                </div>
-
-                <!-- Ledger View -->
-                <div id="journal_sub_ledger">
-                    <div class="panel-card" style="margin-bottom:6px; padding:8px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:10.5px; font-weight:700; color:#94a3b8;">All-Time Aggregate</span>
-                            <span style="font-size:12px; font-weight:800; color:__ALL_NET_COLOR__;">__ALL_NET_PNL__ USDT</span>
-                        </div>
-                        <div style="font-size:10.5px; color:#f8fafc; display:flex; justify-content:space-between; margin-top:2px;">
-                            <span>__ALL_TRADES_COUNT__ Trades</span>
-                            <span><span style="color:#34d399;">__ALL_TP__ TP</span> • <span style="color:#ef4444;">__ALL_SL__ SL</span> • <span style="color:#94a3b8;">__ALL_BE__ BE</span></span>
-                        </div>
-                    </div>
-                    <div style="overflow-x:auto;">
-                        <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
-                            <thead>
-                                <tr style="border-bottom:1px solid #1e293b; color:#64748b;">
-                                    <th style="padding:4px; text-align:left;">Date</th>
-                                    <th style="padding:4px; text-align:center;">Trd</th>
-                                    <th style="padding:4px; text-align:center;">TP / SL</th>
-                                    <th style="padding:4px; text-align:right;">Net PnL</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                __DAILY_LEDGER_ROWS_HTML__
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <!-- History View -->
-                <div id="journal_sub_history" style="display:none;">
-                    <div style="overflow-x:auto;">
-                        <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
-                            <thead>
-                                <tr style="border-bottom:1px solid #1e293b; color:#64748b;">
-                                    <th style="padding:4px;">Time</th>
-                                    <th style="padding:4px;">Coin</th>
-                                    <th style="padding:4px;">Side</th>
-                                    <th style="padding:4px;">PnL</th>
-                                    <th style="padding:4px;">Tag</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                __CLOSED_ROWS_HTML__
-                            </tbody>
-                        </table>
-                    </div>
+                <div style="font-size:13px; font-weight:800; color:#f0f3fa; margin-bottom:6px;">📖 Daily Ledger</div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
+                        <thead>
+                            <tr style="border-bottom:1px solid #2a2e39; color:#787b86;">
+                                <th style="padding:4px; text-align:left;">Date</th>
+                                <th style="padding:4px; text-align:center;">Trd</th>
+                                <th style="padding:4px; text-align:center;">TP/SL</th>
+                                <th style="padding:4px; text-align:right;">Net PnL</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            __DAILY_LEDGER_ROWS_HTML__
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
 
-        <!-- Vertical Icon Dock -->
-        <div class="icon-dock">
-            <button class="dock-btn active" onclick="switchSidebarTab('portfolio', this)">
-                💼<span class="tooltip">Portfolio</span>
-            </button>
-            <button class="dock-btn" onclick="switchSidebarTab('active', this)">
-                📊<span class="tooltip">Active Trade</span>
-            </button>
-            <button class="dock-btn" onclick="switchSidebarTab('watchlist', this)">
-                🏢<span class="tooltip">Watchlist</span>
-            </button>
-            <button class="dock-btn" onclick="switchSidebarTab('engine', this)">
-                ⚙️<span class="tooltip">Engine & Risk</span>
-            </button>
-            <button class="dock-btn" onclick="switchSidebarTab('stats', this)">
-                🪙<span class="tooltip">BTC & Gold</span>
-            </button>
-            <button class="dock-btn" onclick="switchSidebarTab('journal', this)">
-                📖<span class="tooltip">Journal</span>
-            </button>
+        <div class="drawer-dock">
+            <button class="dock-btn active" onclick="switchSidebarTab('portfolio', this)">💼</button>
+            <button class="dock-btn" onclick="switchSidebarTab('active', this)">📊</button>
+            <button class="dock-btn" onclick="switchSidebarTab('engine', this)">⚙️</button>
+            <button class="dock-btn" onclick="switchSidebarTab('journal', this)">📖</button>
         </div>
     </div>
 
-    <!-- 5. CHART ENGINE & LOGIC SCRIPT -->
+    <!-- 4. LIGHTWEIGHT CHARTS LOGIC (STOCKNOW 4-PANE PARITY) -->
     <script>
         var activePositions = __POS_MAP_JSON__;
         var currentSymbol = "BTCUSDT";
         var currentInterval = "15";
-        var activeSubIndicator = "rsi"; // "rsi", "macd", or "none"
 
-        var chartCandles = null;
-        var chartSub = null;
-        var candleSeries = null;
-        var maSeries = null;
-        var volSeries = null;
+        var chartCandles = null, chartVol = null, chartRsi = null, chartMacd = null;
+        var candleSeries = null, maSeries = null;
+        var volSeries = null, volSmaSeries = null;
         var rsiSeries = null;
-        var macdHistSeries = null;
-        var macdLineSeries = null;
-        var macdSigSeries = null;
+        var macdHistSeries = null, macdLineSeries = null, macdSigSeries = null;
 
-        var entryLine = null;
-        var tpLine = null;
-        var slLine = null;
+        var entryLine = null, tpLine = null, slLine = null;
 
-        /* Mathematical Indicator Functions with Full Array Warmup */
         function calculateEMA(candles, period) {
             if (!candles || candles.length === 0) return [];
             var k = 2 / (period + 1);
@@ -848,6 +640,22 @@
                 emaArray.push({ time: candles[i].time, value: ema });
             }
             return emaArray;
+        }
+
+        function calculateVolumeSMA(candles, period) {
+            if (!candles || candles.length === 0) return [];
+            var volSma = [];
+            var running = 0;
+            for (var i = 0; i < candles.length; i++) {
+                running += candles[i].volume;
+                if (i >= period) {
+                    running -= candles[i - period].volume;
+                    volSma.push({ time: candles[i].time, value: running / period });
+                } else {
+                    volSma.push({ time: candles[i].time, value: running / (i + 1) });
+                }
+            }
+            return volSma;
         }
 
         function calculateRSI(candles, period) {
@@ -907,313 +715,260 @@
                 histBars.push({
                     time: macdLine[j].time,
                     value: h,
-                    color: h >= 0 ? 'rgba(16, 185, 129, 0.7)' : 'rgba(239, 68, 68, 0.7)'
+                    color: h >= 0 ? '#089981' : '#f23645'
                 });
             }
             return { macd: macdLine, signal: signalLine, hist: histBars };
         }
 
-        /* Initialize Unified Terminal Charts */
         function initCharts() {
-            var candleHolder = document.getElementById("pane_candles");
-            var subHolder = document.getElementById("pane_sub");
-            if (!candleHolder || !subHolder) return;
+            var container = document.getElementById("chartsContainer");
+            var w = container.clientWidth || 900;
 
-            var w = candleHolder.clientWidth || 1000;
             var commonLayout = {
-                background: { type: "solid", color: "#090d16" },
-                textColor: "#94a3b8",
-                fontSize: 11,
+                background: { type: "solid", color: "transparent" },
+                textColor: "#787b86",
+                fontSize: 10.5,
             };
             var commonGrid = {
-                vertLines: { color: "rgba(30, 41, 59, 0.4)" },
-                horzLines: { color: "rgba(30, 41, 59, 0.4)" },
+                vertLines: { color: "rgba(42, 46, 57, 0.4)", style: LightweightCharts.LineStyle.Dotted },
+                horzLines: { color: "rgba(42, 46, 57, 0.4)", style: LightweightCharts.LineStyle.Dotted },
             };
-            var commonCrosshair = {
-                mode: LightweightCharts.CrosshairMode.Normal,
-            };
+            var commonCrosshair = { mode: LightweightCharts.CrosshairMode.Normal };
 
-            // 1. Candlestick Chart (400px with integrated bottom Volume overlay)
-            chartCandles = LightweightCharts.createChart(candleHolder, {
+            var cBox = document.getElementById("pane_candles_box");
+            var vBox = document.getElementById("pane_vol_box");
+            var rBox = document.getElementById("pane_rsi_box");
+            var mBox = document.getElementById("pane_macd_box");
+
+            // 1. Candlestick Chart
+            chartCandles = LightweightCharts.createChart(document.getElementById("pane_candles"), {
                 width: w,
-                height: 400,
+                height: cBox.clientHeight,
                 layout: commonLayout,
                 grid: commonGrid,
                 crosshair: commonCrosshair,
-                rightPriceScale: {
-                    borderColor: "#1e293b",
-                    minimumWidth: 90,
-                    autoScale: true,
-                },
-                timeScale: {
-                    visible: false, // TimeScale shown on bottom sub-pane
-                },
+                rightPriceScale: { borderColor: "#2a2e39", minimumWidth: 80, autoScale: true },
+                timeScale: { visible: false },
             });
-
             candleSeries = chartCandles.addCandlestickSeries({
-                upColor: "#10b981",
-                downColor: "#ef4444",
+                upColor: "#089981",
+                downColor: "#f23645",
                 borderVisible: false,
-                wickUpColor: "#10b981",
-                wickDownColor: "#ef4444",
+                wickUpColor: "#089981",
+                wickDownColor: "#f23645",
             });
-
             maSeries = chartCandles.addLineSeries({
-                color: "#38bdf8",
+                color: "#2962ff",
                 lineWidth: 1.5,
-                title: "EMA 20",
             });
 
-            // Volume Overlay directly inside Candlestick Chart (Bottom 20%)
-            volSeries = chartCandles.addHistogramSeries({
-                priceFormat: { type: 'volume' },
-                priceScaleId: 'vol_scale',
-            });
-            chartCandles.priceScale('vol_scale').applyOptions({
-                scaleMargins: {
-                    top: 0.82, // Volume bars sit neatly at bottom 18-20%
-                    bottom: 0.0,
-                },
-                visible: false, // Hide duplicate volume scale numbers
-            });
-
-            // 2. Single Sub-Indicator Chart (130px)
-            chartSub = LightweightCharts.createChart(subHolder, {
+            // 2. Volume Chart
+            chartVol = LightweightCharts.createChart(document.getElementById("pane_vol"), {
                 width: w,
-                height: 130,
+                height: vBox.clientHeight,
                 layout: commonLayout,
                 grid: commonGrid,
                 crosshair: commonCrosshair,
-                rightPriceScale: {
-                    borderColor: "#1e293b",
-                    minimumWidth: 90,
-                    autoScale: true,
-                    scaleMargins: { top: 0.1, bottom: 0.1 },
-                },
-                timeScale: {
-                    visible: true,
-                    borderColor: "#1e293b",
-                    timeVisible: true,
-                    secondsVisible: false,
-                },
+                rightPriceScale: { borderColor: "#2a2e39", minimumWidth: 80, autoScale: true, scaleMargins: { top: 0.2, bottom: 0 } },
+                timeScale: { visible: false },
             });
+            volSeries = chartVol.addHistogramSeries({ priceFormat: { type: 'volume' } });
+            volSmaSeries = chartVol.addLineSeries({ color: "#00bcd4", lineWidth: 1.5 });
 
-            // Add RSI Series to Sub Chart
-            rsiSeries = chartSub.addLineSeries({
-                color: "#c084fc",
-                lineWidth: 2,
+            // 3. RSI Chart
+            chartRsi = LightweightCharts.createChart(document.getElementById("pane_rsi"), {
+                width: w,
+                height: rBox.clientHeight,
+                layout: commonLayout,
+                grid: commonGrid,
+                crosshair: commonCrosshair,
+                rightPriceScale: { borderColor: "#2a2e39", minimumWidth: 80, autoScale: true, scaleMargins: { top: 0.1, bottom: 0.1 } },
+                timeScale: { visible: false },
             });
-            rsiSeries.createPriceLine({
-                price: 70,
-                color: "rgba(239, 68, 68, 0.7)",
-                lineWidth: 1,
-                lineStyle: LightweightCharts.LineStyle.Dashed,
-                axisLabelVisible: true,
-                title: "70 OB",
-            });
-            rsiSeries.createPriceLine({
-                price: 30,
-                color: "rgba(16, 185, 129, 0.7)",
-                lineWidth: 1,
-                lineStyle: LightweightCharts.LineStyle.Dashed,
-                axisLabelVisible: true,
-                title: "30 OS",
-            });
-            rsiSeries.createPriceLine({
-                price: 50,
-                color: "rgba(148, 163, 184, 0.3)",
-                lineWidth: 1,
-                lineStyle: LightweightCharts.LineStyle.Dotted,
-                axisLabelVisible: false,
-            });
+            rsiSeries = chartRsi.addLineSeries({ color: "#7e57c2", lineWidth: 1.5 });
+            rsiSeries.createPriceLine({ price: 70, color: "rgba(242, 54, 69, 0.6)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: "70" });
+            rsiSeries.createPriceLine({ price: 30, color: "rgba(8, 153, 129, 0.6)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: "30" });
 
-            // Add MACD Series to Sub Chart (hidden initially)
-            macdHistSeries = chartSub.addHistogramSeries({ visible: false });
-            macdLineSeries = chartSub.addLineSeries({
-                color: "#38bdf8",
-                lineWidth: 1.5,
-                visible: false,
+            // 4. MACD Chart (with bottom TimeScale)
+            chartMacd = LightweightCharts.createChart(document.getElementById("pane_macd"), {
+                width: w,
+                height: mBox.clientHeight,
+                layout: commonLayout,
+                grid: commonGrid,
+                crosshair: commonCrosshair,
+                rightPriceScale: { borderColor: "#2a2e39", minimumWidth: 80, autoScale: true, scaleMargins: { top: 0.1, bottom: 0.1 } },
+                timeScale: { visible: true, borderColor: "#2a2e39", timeVisible: true, secondsVisible: false },
             });
-            macdSigSeries = chartSub.addLineSeries({
-                color: "#f97316",
-                lineWidth: 1.5,
-                visible: false,
-            });
-            macdLineSeries.createPriceLine({
-                price: 0,
-                color: "rgba(148, 163, 184, 0.35)",
-                lineWidth: 1,
-                lineStyle: LightweightCharts.LineStyle.Solid,
-                axisLabelVisible: false,
-            });
+            macdHistSeries = chartMacd.addHistogramSeries({});
+            macdLineSeries = chartMacd.addLineSeries({ color: "#2962ff", lineWidth: 1.5 });
+            macdSigSeries = chartMacd.addLineSeries({ color: "#ff6d00", lineWidth: 1.5 });
+            macdLineSeries.createPriceLine({ price: 0, color: "rgba(67, 70, 81, 0.5)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: false });
 
-            // Synchronize Scrolling & Zooming between Candle & Sub-pane
+            // Synchronize Scrolling & Zooming across all 4 panes
+            var allCharts = [chartCandles, chartVol, chartRsi, chartMacd];
             var isSyncing = false;
-            [chartCandles, chartSub].forEach(function(c) {
+            allCharts.forEach(function(c) {
                 c.timeScale().subscribeVisibleLogicalRangeChange(function(range) {
                     if (isSyncing || !range) return;
                     isSyncing = true;
-                    var other = (c === chartCandles) ? chartSub : chartCandles;
-                    try { other.timeScale().setVisibleLogicalRange(range); } catch(e) {}
+                    allCharts.forEach(function(other) {
+                        if (other !== c) {
+                            try { other.timeScale().setVisibleLogicalRange(range); } catch(e) {}
+                        }
+                    });
                     isSyncing = false;
                 });
             });
 
-            // Synchronize Crosshair & OHLC Text
-            chartCandles.subscribeCrosshairMove(function(param) {
-                if (!param || !param.time || !param.point) {
-                    try { chartSub.clearCrosshairPosition(); } catch(e) {}
-                    return;
-                }
-                try {
-                    var subTarget = (activeSubIndicator === "rsi") ? rsiSeries : macdLineSeries;
-                    chartSub.setCrosshairPosition(0, param.time, subTarget);
-                } catch(e) {}
-                updateLegend(param);
-            });
-
-            chartSub.subscribeCrosshairMove(function(param) {
-                if (!param || !param.time || !param.point) {
-                    try { chartCandles.clearCrosshairPosition(); } catch(e) {}
-                    return;
-                }
-                try {
-                    var cPrice = param.seriesPrices ? param.seriesPrices.get(candleSeries) : null;
-                    var val = cPrice ? (cPrice.close || 0) : 0;
-                    chartCandles.setCrosshairPosition(val, param.time, candleSeries);
-                } catch(e) {}
-                updateLegend(param);
+            // Synchronize Crosshair & Legend
+            allCharts.forEach(function(c, cIdx) {
+                c.subscribeCrosshairMove(function(param) {
+                    if (!param || !param.time || !param.point) {
+                        allCharts.forEach(function(other) {
+                            if (other !== c) { try { other.clearCrosshairPosition(); } catch(e) {} }
+                        });
+                        return;
+                    }
+                    allCharts.forEach(function(other, oIdx) {
+                        if (other !== c) {
+                            try {
+                                var target = (oIdx === 0 ? candleSeries : (oIdx === 1 ? volSeries : (oIdx === 2 ? rsiSeries : macdLineSeries)));
+                                other.setCrosshairPosition(0, param.time, target);
+                            } catch(e) {}
+                        }
+                    });
+                    updateLegend(param);
+                });
             });
 
             window.addEventListener("resize", function() {
-                var holder = document.getElementById("pane_candles");
-                if (!holder) return;
-                var nw = holder.clientWidth;
-                if (chartCandles) chartCandles.applyOptions({ width: nw });
-                if (chartSub) chartSub.applyOptions({ width: nw });
+                var nw = container.clientWidth;
+                if (chartCandles) chartCandles.applyOptions({ width: nw, height: cBox.clientHeight });
+                if (chartVol) chartVol.applyOptions({ width: nw, height: vBox.clientHeight });
+                if (chartRsi) chartRsi.applyOptions({ width: nw, height: rBox.clientHeight });
+                if (chartMacd) chartMacd.applyOptions({ width: nw, height: mBox.clientHeight });
             });
         }
 
         function updateLegend(param) {
             var legendEl = document.getElementById("ohlc_legend");
             if (!legendEl || !candleSeries || !param || !param.seriesPrices) return;
-            var cPrice = param.seriesPrices.get(candleSeries);
-            if (!cPrice) return;
+            var cp = param.seriesPrices.get(candleSeries);
+            if (!cp) return;
 
-            var o = Number(cPrice.open).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-            var h = Number(cPrice.high).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-            var l = Number(cPrice.low).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-            var c = Number(cPrice.close).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-            var diff = cPrice.close - cPrice.open;
-            var chg = (((diff) / cPrice.open) * 100).toFixed(2);
-            var chgColor = diff >= 0 ? "#34d399" : "#f87171";
+            var o = Number(cp.open).toFixed(2);
+            var h = Number(cp.high).toFixed(2);
+            var l = Number(cp.low).toFixed(2);
+            var c = Number(cp.close).toFixed(2);
+            var diff = cp.close - cp.open;
+            var chg = (((diff) / cp.open) * 100).toFixed(2);
+            var col = diff >= 0 ? "#089981" : "#f23645";
 
-            var txt = "<b>O:</b> $" + o + " | <b>H:</b> $" + h + " | <b>L:</b> $" + l + " | <b>C:</b> $" + c +
-                " <span style='color:" + chgColor + "; font-weight:700;'>(" + (diff >= 0 ? "+" : "") + chg + "%)</span>";
+            var v = param.seriesPrices.get(volSeries) || 0;
+            var ma = param.seriesPrices.get(maSeries) || 0;
+            var r = param.seriesPrices.get(rsiSeries) || 0;
 
-            var v = param.seriesPrices.get(volSeries);
-            if (v !== undefined && v !== null) txt += " | <span style='color:#06b6d4; font-weight:600;'>Vol: " + Number(v).toLocaleString(undefined, {maximumFractionDigits: 0}) + "</span>";
-
-            if (activeSubIndicator === "rsi") {
-                var r = param.seriesPrices.get(rsiSeries);
-                if (r !== undefined && r !== null) txt += " | <span style='color:#c084fc; font-weight:700;'>RSI: " + Number(r).toFixed(1) + "</span>";
-            } else if (activeSubIndicator === "macd") {
-                var m = param.seriesPrices.get(macdLineSeries);
-                var s = param.seriesPrices.get(macdSigSeries);
-                if (m !== undefined && m !== null) txt += " | <span style='color:#38bdf8; font-weight:700;'>MACD: " + Number(m).toFixed(2) + "</span>";
-                if (s !== undefined && s !== null) txt += " | <span style='color:#f97316; font-weight:700;'>Sig: " + Number(s).toFixed(2) + "</span>";
-            }
-            legendEl.innerHTML = txt;
+            legendEl.innerHTML = `
+                <span>${currentSymbol} • ${currentInterval}m</span>
+                <span>O: <span class="legend-val">${o}</span></span>
+                <span>H: <span class="legend-val">${h}</span></span>
+                <span>L: <span class="legend-val">${l}</span></span>
+                <span>C: <span class="legend-val" style="color:${col};">${c} (${diff >= 0 ? "+" : ""}${chg}%)</span></span>
+                <span>Vol: <span class="legend-val">${Number(v).toLocaleString()}</span></span>
+                <span>EMA (20): <span class="legend-val" style="color:#2962ff;">${Number(ma).toFixed(2)}</span></span>
+                <span>RSI (14): <span class="legend-val" style="color:#7e57c2;">${Number(r).toFixed(1)}</span></span>
+            `;
         }
 
-        /* Fetch Kline, Compute Indicators & Draw Markers */
         function loadCandlesAndMarkers(symbol, interval) {
             interval = interval || currentInterval;
-            var infoEl = document.getElementById("posStatusText");
-            var titleEl = document.getElementById("chartSymbolTitle");
-            var badgeEl = document.getElementById("chartIntervalBadge");
-            var activeTabSym = document.getElementById("active_tab_sym");
-            var activeTabDetails = document.getElementById("active_tab_pos_details");
-
-            if (titleEl) titleEl.innerText = symbol;
-            if (badgeEl) badgeEl.innerText = interval === "15" ? "15m" : (interval === "60" ? "1H" : "4H");
-            if (activeTabSym) activeTabSym.innerText = symbol;
+            document.getElementById("chartSymbolTitle").innerText = symbol;
+            document.getElementById("chartIntervalBadge").innerText = interval === "15" ? "15m" : (interval === "60" ? "1H" : "4H");
 
             fetch("/api/kline?symbol=" + symbol + "&interval=" + interval + "&limit=250")
                 .then(function(res) { return res.json(); })
                 .then(function(data) {
                     if (data.candles && data.candles.length > 50) {
-                        var rawCandles = data.candles;
-                        var rawEma = calculateEMA(rawCandles, 20);
-                        var rawRsi = calculateRSI(rawCandles, 14);
-                        var rawMacd = calculateMACD(rawCandles);
+                        var raw = data.candles;
+                        var rawEma = calculateEMA(raw, 20);
+                        var rawVolSma = calculateVolumeSMA(raw, 20);
+                        var rawRsi = calculateRSI(raw, 14);
+                        var rawMacd = calculateMACD(raw);
 
-                        // Slice all arrays to the exact same last 180 bars so all timestamps match 100%
-                        var keep = Math.min(180, rawCandles.length);
-                        var offset = rawCandles.length - keep;
+                        // Slice all arrays to exact same last 200 bars for frame-perfect alignment
+                        var keep = Math.min(200, raw.length);
+                        var offset = raw.length - keep;
 
-                        var finalCandles = rawCandles.slice(offset);
+                        var finalCandles = raw.slice(offset);
                         var finalEma = rawEma.slice(offset);
+                        var finalVolSma = rawVolSma.slice(offset);
                         var finalRsi = rawRsi.slice(offset);
                         var finalMacdLine = rawMacd.macd.slice(offset);
                         var finalMacdSig = rawMacd.signal.slice(offset);
                         var finalMacdHist = rawMacd.hist.slice(offset);
 
-                        // Build volume bars with opacity
                         var finalVol = [];
-                        for (var vi = 0; vi < finalCandles.length; vi++) {
-                            var fc = finalCandles[vi];
+                        for (var i = 0; i < finalCandles.length; i++) {
+                            var fc = finalCandles[i];
                             finalVol.push({
                                 time: fc.time,
                                 value: fc.volume,
-                                color: fc.close >= fc.open ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)'
+                                color: fc.close >= fc.open ? '#089981' : '#f23645'
                             });
                         }
 
                         candleSeries.setData(finalCandles);
                         maSeries.setData(finalEma);
                         volSeries.setData(finalVol);
+                        volSmaSeries.setData(finalVolSma);
                         rsiSeries.setData(finalRsi);
                         macdHistSeries.setData(finalMacdHist);
                         macdLineSeries.setData(finalMacdLine);
                         macdSigSeries.setData(finalMacdSig);
 
-                        // Remove existing trade markers
+                        // Manage Entry / TP / SL price markers
                         if (entryLine) { candleSeries.removePriceLine(entryLine); entryLine = null; }
                         if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
                         if (slLine) { candleSeries.removePriceLine(slLine); slLine = null; }
 
-                        // Draw trade markers if active
-                        if (activePositions[symbol]) {
-                            var p = activePositions[symbol];
+                        var p = activePositions[symbol];
+                        var statusEl = document.getElementById("posStatusText");
+                        var sideBadge = document.getElementById("active_side_badge");
+                        var sbSym = document.getElementById("sb_sym");
+                        var sbEntry = document.getElementById("sb_entry");
+                        var sbMark = document.getElementById("sb_mark");
+                        var sbTp = document.getElementById("sb_tp");
+                        var sbSl = document.getElementById("sb_sl");
+                        var sbUpnl = document.getElementById("sb_upnl");
+
+                        if (p) {
                             var side = p.side.toUpperCase();
-                            var isLong = side === "BUY" || side === "LONG";
-                            var pnlColor = p.pnl >= 0 ? "#34d399" : "#f87171";
+                            var isBuy = side === "BUY" || side === "LONG";
+                            var pnlColor = p.pnl >= 0 ? "#089981" : "#f23645";
 
                             entryLine = candleSeries.createPriceLine({
                                 price: p.entry,
-                                color: "#38bdf8",
+                                color: "#2962ff",
                                 lineWidth: 2,
                                 lineStyle: LightweightCharts.LineStyle.Solid,
                                 axisLabelVisible: true,
                                 title: "🔵 Entry ($" + Number(p.entry).toLocaleString() + ")",
                             });
-
                             if (p.tp && p.tp > 0) {
                                 tpLine = candleSeries.createPriceLine({
                                     price: p.tp,
-                                    color: "#10b981",
+                                    color: "#089981",
                                     lineWidth: 2,
                                     lineStyle: LightweightCharts.LineStyle.Dashed,
                                     axisLabelVisible: true,
                                     title: "🟢 TP ($" + Number(p.tp).toLocaleString() + ")",
                                 });
                             }
-
                             if (p.sl && p.sl > 0) {
                                 slLine = candleSeries.createPriceLine({
                                     price: p.sl,
-                                    color: "#ef4444",
+                                    color: "#f23645",
                                     lineWidth: 2,
                                     lineStyle: LightweightCharts.LineStyle.Dashed,
                                     axisLabelVisible: true,
@@ -1221,195 +976,76 @@
                                 });
                             }
 
-                            if (infoEl) {
-                                infoEl.innerHTML = "<b style='color:" + (isLong ? "#34d399" : "#f87171") + ";'>[ACTIVE POSITION]</b> " +
-                                    symbol + " (" + side + " " + p.size + ") | " +
-                                    "<b>Entry:</b> $" + Number(p.entry).toLocaleString() + " | " +
-                                    "<b style='color:#34d399;'>TP:</b> $" + Number(p.tp).toLocaleString() + " | " +
-                                    "<b style='color:#f87171;'>SL:</b> $" + Number(p.sl).toLocaleString() + " | " +
-                                    "<b>PnL:</b> <span style='color:" + pnlColor + "; font-weight:800;'>" + (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT</span>";
+                            if (statusEl) {
+                                statusEl.innerHTML = `<span class="pos-badge ${isBuy ? 'pos-buy' : 'pos-sell'}">${side}</span>
+                                    <b>${symbol}</b> (${p.size}) | Entry: <b>$${Number(p.entry).toLocaleString()}</b> | Mark: <b>$${Number(p.mark).toLocaleString()}</b> | TP: <span style="color:#089981;">$${Number(p.tp).toLocaleString()}</span> | SL: <span style="color:#f23645;">$${Number(p.sl).toLocaleString()}</span> | PnL: <b style="color:${pnlColor};">${p.pnl >= 0 ? "+" : ""}${Number(p.pnl).toFixed(2)} USDT</b>`;
                             }
-
-                            if (activeTabDetails) {
-                                activeTabDetails.innerHTML = 
-                                    "<div><b>Position:</b> <span style='color:" + (isLong ? "#34d399" : "#f87171") + "; font-weight:700;'>" + side + " " + p.size + "</span></div>" +
-                                    "<div><b>Entry Price:</b> $" + Number(p.entry).toLocaleString() + "</div>" +
-                                    "<div><b>Mark Price:</b> $" + Number(p.mark).toLocaleString() + "</div>" +
-                                    "<div><b>Take Profit:</b> <span style='color:#34d399;'>$" + Number(p.tp).toLocaleString() + "</span></div>" +
-                                    "<div><b>Stop Loss:</b> <span style='color:#f87171;'>$" + Number(p.sl).toLocaleString() + "</span></div>" +
-                                    "<div><b>Unrealized PnL:</b> <span style='color:" + pnlColor + "; font-weight:800; font-size:13px;'>" + (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT</span></div>";
-                            }
+                            if (sideBadge) { sideBadge.innerText = side; sideBadge.className = "pos-badge " + (isBuy ? "pos-buy" : "pos-sell"); }
+                            if (sbSym) sbSym.innerText = symbol;
+                            if (sbEntry) sbEntry.innerText = "$" + Number(p.entry).toLocaleString();
+                            if (sbMark) sbMark.innerText = "$" + Number(p.mark).toLocaleString();
+                            if (sbTp) sbTp.innerText = "$" + Number(p.tp).toLocaleString();
+                            if (sbSl) sbSl.innerText = "$" + Number(p.sl).toLocaleString();
+                            if (sbUpnl) { sbUpnl.innerText = (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT"; sbUpnl.style.color = pnlColor; }
                         } else {
-                            if (infoEl) {
-                                infoEl.innerHTML = "<b>" + symbol + "</b>: Scanning market 24/7 (No active position on this symbol)";
-                            }
-                            if (activeTabDetails) {
-                                activeTabDetails.innerHTML = "<div style='color:#64748b;'>No active position on " + symbol + ". Bot is actively scanning for setups.</div>";
-                            }
+                            if (statusEl) statusEl.innerHTML = `<span>● <b>${symbol}</b>: Scanning market 24/7 for 1.5x ATR setups (No open position)</span>`;
+                            if (sideBadge) { sideBadge.innerText = "SCANNING"; sideBadge.className = "pos-badge"; sideBadge.style.background = "#2a2e39"; }
                         }
 
-                        // Frame the last 55 bars nicely
-                        var r = { from: finalCandles.length - 55, to: finalCandles.length };
-                        if (chartCandles) chartCandles.timeScale().setVisibleLogicalRange(r);
-                        if (chartSub) chartSub.timeScale().setVisibleLogicalRange(r);
+                        // Display ~120-130 candles like StockNow (sharp, crisp, not chunky bricks!)
+                        var r = { from: finalCandles.length - 125, to: finalCandles.length };
+                        [chartCandles, chartVol, chartRsi, chartMacd].forEach(function(c) {
+                            try { c.timeScale().setVisibleLogicalRange(r); } catch(e) {}
+                        });
                     }
                 })
-                .catch(function(err) {
-                    console.error("Error loading candles:", err);
-                });
+                .catch(function(err) { console.error("Error loading candles:", err); });
         }
 
-        /* Indicator Switcher (RSI vs MACD vs None) */
-        function switchIndicator(indType, btnEl) {
-            activeSubIndicator = indType;
-            var buttons = document.querySelectorAll(".ctrl-group .ind-btn");
-            buttons.forEach(function(b) { b.classList.remove("active"); });
-            if (btnEl) btnEl.classList.add("active");
-
-            var subHolder = document.getElementById("pane_sub_holder");
-            var candleHolder = document.getElementById("pane_candles_holder");
-            var subBadge = document.getElementById("sub_pane_badge");
-
-            if (indType === "none") {
-                subHolder.style.display = "none";
-                candleHolder.style.height = "530px";
-                if (chartCandles) {
-                    chartCandles.applyOptions({ height: 530, timeScale: { visible: true } });
-                }
-            } else {
-                subHolder.style.display = "block";
-                candleHolder.style.height = "400px";
-                if (chartCandles) {
-                    chartCandles.applyOptions({ height: 400, timeScale: { visible: false } });
-                }
-                if (chartSub) {
-                    chartSub.applyOptions({ height: 130 });
-                }
-
-                if (indType === "rsi") {
-                    if (subBadge) { subBadge.innerText = "RSI (14)"; subBadge.style.color = "#c084fc"; }
-                    rsiSeries.applyOptions({ visible: true });
-                    macdHistSeries.applyOptions({ visible: false });
-                    macdLineSeries.applyOptions({ visible: false });
-                    macdSigSeries.applyOptions({ visible: false });
-                    chartSub.priceScale().applyOptions({ autoScale: true });
-                } else if (indType === "macd") {
-                    if (subBadge) { subBadge.innerText = "MACD (12, 26, 9)"; subBadge.style.color = "#38bdf8"; }
-                    rsiSeries.applyOptions({ visible: false });
-                    macdHistSeries.applyOptions({ visible: true });
-                    macdLineSeries.applyOptions({ visible: true });
-                    macdSigSeries.applyOptions({ visible: true });
-                    chartSub.priceScale().applyOptions({ autoScale: true });
-                }
-            }
-        }
-
-        function switchSymbol(symbol, btnEl) {
+        function switchSymbol(symbol, rowEl) {
             currentSymbol = symbol;
-            var buttons = document.querySelectorAll("#symbolTabs .sym-pill");
-            buttons.forEach(function(b) { b.classList.remove("active"); });
-            if (btnEl) {
-                btnEl.classList.add("active");
-            } else {
-                buttons.forEach(function(b) {
-                    if (b.innerText.indexOf(symbol.replace("USDT","")) !== -1 || (symbol === "XAUUSDT" && b.innerText.indexOf("Gold") !== -1)) {
-                        b.classList.add("active");
-                    }
-                });
-            }
+            var rows = document.querySelectorAll("#watchlistTbody tr");
+            rows.forEach(function(r) { r.classList.remove("active"); });
+            if (rowEl) rowEl.classList.add("active");
             loadCandlesAndMarkers(symbol, currentInterval);
         }
 
         function switchInterval(interval, btnEl) {
             currentInterval = interval;
-            var buttons = document.querySelectorAll(".ctrl-group .tf-btn");
-            buttons.forEach(function(b) { b.classList.remove("active"); });
+            var btns = document.querySelectorAll(".tf-group .tf-btn");
+            btns.forEach(function(b) { b.classList.remove("active"); });
             if (btnEl) btnEl.classList.add("active");
             loadCandlesAndMarkers(currentSymbol, currentInterval);
         }
 
-        /* Slide-over Drawer Controls */
         function toggleDrawer() {
             var drawer = document.getElementById("sidebarDrawer");
             var backdrop = document.getElementById("drawerBackdrop");
-            if (!drawer) return;
-            var isOpen = drawer.classList.contains("open");
-            if (isOpen) {
+            if (drawer.classList.contains("open")) {
                 drawer.classList.remove("open");
-                if (backdrop) backdrop.classList.remove("active");
+                backdrop.classList.remove("active");
             } else {
                 drawer.classList.add("open");
-                if (backdrop) backdrop.classList.add("active");
+                backdrop.classList.add("active");
             }
         }
-
         function closeDrawer() {
-            var drawer = document.getElementById("sidebarDrawer");
-            var backdrop = document.getElementById("drawerBackdrop");
-            if (drawer) drawer.classList.remove("open");
-            if (backdrop) backdrop.classList.remove("active");
+            document.getElementById("sidebarDrawer").classList.remove("open");
+            document.getElementById("drawerBackdrop").classList.remove("active");
         }
-
-        document.addEventListener("keydown", function(e) {
-            if (e.key === "Escape") closeDrawer();
-        });
 
         function switchSidebarTab(tabName, btnEl) {
-            var panes = document.querySelectorAll(".sidebar-content .tab-pane");
-            panes.forEach(function(p) { p.style.display = "none"; });
-
-            var activePane = document.getElementById("tab_pane_" + tabName);
-            if (activePane) activePane.style.display = "block";
-
-            var dockBtns = document.querySelectorAll(".icon-dock .dock-btn");
-            dockBtns.forEach(function(b) { b.classList.remove("active"); });
+            document.querySelectorAll(".drawer-content .tab-pane").forEach(function(p) { p.style.display = "none"; });
+            var p = document.getElementById("tab_pane_" + tabName);
+            if (p) p.style.display = "block";
+            document.querySelectorAll(".drawer-dock .dock-btn").forEach(function(b) { b.classList.remove("active"); });
             if (btnEl) btnEl.classList.add("active");
-        }
-
-        function switchPortfolioView(viewType) {
-            var todayCard = document.getElementById("card_today_metrics");
-            var totalCard = document.getElementById("card_total_metrics");
-            var btnToday = document.getElementById("btn_today_view");
-            var btnTotal = document.getElementById("btn_total_view");
-
-            if (viewType === 'today') {
-                todayCard.style.display = "block";
-                totalCard.style.display = "none";
-                btnToday.classList.add("active");
-                btnTotal.classList.remove("active");
-            } else {
-                todayCard.style.display = "none";
-                totalCard.style.display = "block";
-                btnTotal.classList.add("active");
-                btnToday.classList.remove("active");
-            }
-        }
-
-        function switchJournalSubView(viewType) {
-            var ledgerView = document.getElementById("journal_sub_ledger");
-            var historyView = document.getElementById("journal_sub_history");
-            var btnLedger = document.getElementById("btn_journal_ledger");
-            var btnHistory = document.getElementById("btn_journal_history");
-
-            if (viewType === 'ledger') {
-                if (ledgerView) ledgerView.style.display = "block";
-                if (historyView) historyView.style.display = "none";
-                if (btnLedger) btnLedger.classList.add("active");
-                if (btnHistory) btnHistory.classList.remove("active");
-            } else {
-                if (ledgerView) ledgerView.style.display = "none";
-                if (historyView) historyView.style.display = "block";
-                if (btnHistory) btnHistory.classList.add("active");
-                if (btnLedger) btnLedger.classList.remove("active");
-            }
         }
 
         document.addEventListener("DOMContentLoaded", function() {
             initCharts();
             loadCandlesAndMarkers("BTCUSDT", "15");
-            setInterval(function() {
-                loadCandlesAndMarkers(currentSymbol, currentInterval);
-            }, 15000);
+            setInterval(function() { loadCandlesAndMarkers(currentSymbol, currentInterval); }, 15000);
         });
     </script>
 </body>

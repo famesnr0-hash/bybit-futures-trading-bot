@@ -538,20 +538,16 @@ def index():
         chg_color = "#34d399" if chg_pcnt >= 0 else "#ef4444"
         display_name = "🥇 XAU (Gold)" if ws == "XAUUSDT" else ws
 
+        active_cls = "active" if ws == "BTCUSDT" else ""
         watchlist_rows_html += f"""
-        <div onclick="switchSymbol('{ws}', null)" class="watchlist-card">
-            <div>
-                <div style="font-weight:700; color:#f8fafc; font-size:13px;">{display_name}</div>
-                <div style="font-size:11px; color:#64748b;">Bybit Linear</div>
-            </div>
-            <div style="text-align:right;">
-                <div style="font-weight:700; font-size:13px; color:#f1f5f9;">${last_price:,.2f}</div>
-                <div style="font-size:11px; font-weight:700; color:{chg_color};">{chg_pcnt:+.2f}%</div>
-            </div>
-            <div>
-                <span style="font-size:10px; font-weight:700; padding:3px 7px; border-radius:4px; {badge_style}">{badge_txt}</span>
-            </div>
-        </div>
+        <tr class="{active_cls}" onclick="switchSymbol('{ws}', this)">
+            <td>
+                <div style="font-weight:700; color:#f0f3fa; font-size:12px;">{display_name}</div>
+                <div style="font-size:10px; color:#787b86;">Bybit Perp</div>
+            </td>
+            <td style="text-align:right; font-weight:700; font-size:12px; color:#f0f3fa;">${last_price:,.2f}</td>
+            <td style="text-align:right; font-weight:700; font-size:11.5px; color:{chg_color};">{chg_pcnt:+.2f}%</td>
+        </tr>
         """
 
     # BTC & Gold Stats Tickers for Drawer Tab 5
