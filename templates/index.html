@@ -19,7 +19,7 @@
 
         /* 1. TOP NAVBAR (StockNow / TradingView Header) */
         .top-navbar {
-            height: 40px;
+            height: 42px;
             background: #131722;
             border-bottom: 1px solid #2a2e39;
             display: flex;
@@ -49,6 +49,31 @@
             border-radius: 50%;
             box-shadow: 0 0 8px #089981;
         }
+
+        /* Symbol Selectors (Top Navbar Pills) */
+        .sym-group {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            background: #1e222d;
+            padding: 2px 4px;
+            border-radius: 4px;
+            border: 1px solid #2a2e39;
+        }
+        .sym-pill {
+            background: transparent;
+            color: #787b86;
+            border: none;
+            padding: 3px 8px;
+            font-size: 11.5px;
+            font-weight: 700;
+            border-radius: 3px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .sym-pill:hover { color: #f0f3fa; background: #2a2e39; }
+        .sym-pill.active { background: #2962ff; color: #ffffff; }
+
         .nav-sym-title {
             font-weight: 700;
             color: #f0f3fa;
@@ -60,9 +85,9 @@
             background: rgba(8, 153, 129, 0.15);
             color: #089981;
             border: 1px solid rgba(8, 153, 129, 0.35);
-            font-size: 10.5px;
+            font-size: 10px;
             font-weight: 700;
-            padding: 1px 6px;
+            padding: 1px 5px;
             border-radius: 3px;
         }
 
@@ -73,6 +98,7 @@
             background: #1e222d;
             padding: 2px;
             border-radius: 4px;
+            border: 1px solid #2a2e39;
         }
         .tf-btn {
             background: transparent;
@@ -120,7 +146,7 @@
         .workspace {
             display: flex;
             width: 100vw;
-            height: calc(100vh - 40px);
+            height: calc(100vh - 42px);
             overflow: hidden;
         }
 
@@ -166,8 +192,8 @@
 
         /* OHLC Sub-bar */
         .chart-legend-bar {
-            height: 26px;
-            min-height: 26px;
+            height: 28px;
+            min-height: 28px;
             background: #131722;
             border-bottom: 1px solid #2a2e39;
             display: flex;
@@ -293,7 +319,7 @@
             color: #d1d4dc;
         }
         table.wl-table tr:hover { background: #1e222d; cursor: pointer; }
-        table.wl-table tr.active { background: rgba(41, 98, 255, 0.15); }
+        table.wl-table tr.active { background: rgba(41, 98, 255, 0.18); border-left: 3px solid #2962ff; }
 
         /* Right Sidebar Bottom Details Card */
         .sidebar-bottom-panel {
@@ -375,6 +401,12 @@
                 <span class="status-dot"></span>
                 <span>StockNow Pro</span>
             </div>
+
+            <!-- Top Navbar Symbol Switcher Pills -->
+            <div class="sym-group" id="topSymbolTabs">
+                __SYMBOL_TABS_HTML__
+            </div>
+
             <div class="nav-sym-title">
                 <span id="chartSymbolTitle" style="font-size:14px; color:#f0f3fa;">BTCUSDT</span>
                 <span class="badge-live">BYBIT PERP</span>
@@ -423,20 +455,14 @@
         <main class="chart-column">
             <!-- OHLC Sub-bar -->
             <div class="chart-legend-bar" id="ohlc_legend">
-                <span>BTCUSDT 15m</span>
-                <span>O: <span class="legend-val">--</span></span>
-                <span>H: <span class="legend-val">--</span></span>
-                <span>L: <span class="legend-val">--</span></span>
-                <span>C: <span class="legend-val">--</span></span>
-                <span>Vol: <span class="legend-val">--</span></span>
-                <span>EMA (20): <span class="legend-val" style="color:#2962ff;">--</span></span>
+                <span>Loading market candles...</span>
             </div>
 
             <!-- 4 Panes Container -->
             <div class="charts-container" id="chartsContainer">
                 <!-- Pane 1: Candlesticks (50% height) -->
                 <div class="pane-box" id="pane_candles_box">
-                    <div class="pane-label" style="color:#2962ff;">
+                    <div class="pane-label" id="pane_candle_label" style="color:#2962ff;">
                         <span>BTCUSDT</span> • <span>EMA (20)</span>
                     </div>
                     <div id="pane_candles" style="width:100%; height:100%;"></div>
@@ -503,10 +529,10 @@
                 </table>
             </div>
 
-            <!-- Active Position Details Box -->
+            <!-- Active Position / Asset Details Box -->
             <div class="sidebar-bottom-panel">
-                <div style="font-size:11.5px; font-weight:800; color:#f0f3fa; margin-bottom:2px; display:flex; justify-content:space-between;">
-                    <span>💼 Live Position</span>
+                <div style="font-size:11.5px; font-weight:800; color:#f0f3fa; margin-bottom:2px; display:flex; justify-content:space-between; align-items:center;">
+                    <span>💼 Position & Signal</span>
                     <span id="active_side_badge" class="pos-badge pos-buy">RUNNING</span>
                 </div>
                 <div id="active_pos_details_content">
@@ -615,6 +641,7 @@
     <!-- 4. LIGHTWEIGHT CHARTS LOGIC (STOCKNOW 4-PANE PARITY) -->
     <script>
         var activePositions = __POS_MAP_JSON__;
+        var liveTickers = __TICKERS_JSON__;
         var currentSymbol = "BTCUSDT";
         var currentInterval = "15";
 
@@ -870,7 +897,7 @@
             var r = param.seriesPrices.get(rsiSeries) || 0;
 
             legendEl.innerHTML = `
-                <span>${currentSymbol} • ${currentInterval}m</span>
+                <span style="font-weight:700; color:#f0f3fa;">${currentSymbol} • ${currentInterval}m</span>
                 <span>O: <span class="legend-val">${o}</span></span>
                 <span>H: <span class="legend-val">${h}</span></span>
                 <span>L: <span class="legend-val">${l}</span></span>
@@ -879,6 +906,92 @@
                 <span>EMA (20): <span class="legend-val" style="color:#2962ff;">${Number(ma).toFixed(2)}</span></span>
                 <span>RSI (14): <span class="legend-val" style="color:#7e57c2;">${Number(r).toFixed(1)}</span></span>
             `;
+        }
+
+        function updateSidebarPositionCard(symbol) {
+            var p = activePositions[symbol];
+            var statusEl = document.getElementById("posStatusText");
+            var sideBadge = document.getElementById("active_side_badge");
+            var detailsContent = document.getElementById("active_pos_details_content");
+
+            if (p) {
+                var side = p.side.toUpperCase();
+                var isBuy = side === "BUY" || side === "LONG";
+                var pnlColor = p.pnl >= 0 ? "#089981" : "#f23645";
+
+                if (sideBadge) {
+                    sideBadge.innerText = side;
+                    sideBadge.className = "pos-badge " + (isBuy ? "pos-buy" : "pos-sell");
+                    sideBadge.style.background = "";
+                }
+
+                if (detailsContent) {
+                    detailsContent.innerHTML = `
+                        <div class="panel-row"><span class="panel-lbl">Symbol</span><span class="panel-val" style="color:#2962ff; font-weight:800;">${symbol}</span></div>
+                        <div class="panel-row"><span class="panel-lbl">Entry Price</span><span class="panel-val">$${Number(p.entry).toLocaleString()}</span></div>
+                        <div class="panel-row"><span class="panel-lbl">Mark Price</span><span class="panel-val">$${Number(p.mark).toLocaleString()}</span></div>
+                        <div class="panel-row"><span class="panel-lbl">Take Profit</span><span class="panel-val" style="color:#089981;">$${Number(p.tp).toLocaleString()}</span></div>
+                        <div class="panel-row"><span class="panel-lbl">Stop Loss</span><span class="panel-val" style="color:#f23645;">$${Number(p.sl).toLocaleString()}</span></div>
+                        <div class="panel-row" style="margin-top:2px; padding-top:4px; border-top:1px solid #2a2e39;">
+                            <span class="panel-lbl">Unrealized PnL</span>
+                            <span class="panel-val" style="font-size:13px; font-weight:800; color:${pnlColor};">${p.pnl >= 0 ? "+" : ""}${Number(p.pnl).toFixed(2)} USDT</span>
+                        </div>
+                    `;
+                }
+
+                if (statusEl) {
+                    statusEl.innerHTML = `<span class="pos-badge ${isBuy ? 'pos-buy' : 'pos-sell'}">${side}</span>
+                        <b>${symbol}</b> (${p.size}) | Entry: <b>$${Number(p.entry).toLocaleString()}</b> | Mark: <b>$${Number(p.mark).toLocaleString()}</b> | TP: <span style="color:#089981;">$${Number(p.tp).toLocaleString()}</span> | SL: <span style="color:#f23645;">$${Number(p.sl).toLocaleString()}</span> | PnL: <b style="color:${pnlColor};">${p.pnl >= 0 ? "+" : ""}${Number(p.pnl).toFixed(2)} USDT</b>`;
+                }
+            } else {
+                if (sideBadge) {
+                    sideBadge.innerText = "SCANNING";
+                    sideBadge.className = "pos-badge";
+                    sideBadge.style.background = "#2a2e39";
+                }
+
+                var tData = liveTickers[symbol] || {};
+                var lastPrice = tData.lastPrice ? ("$" + Number(tData.lastPrice).toLocaleString()) : "Fetching...";
+                var high24 = tData.highPrice24h ? ("$" + Number(tData.highPrice24h).toLocaleString()) : "--";
+                var low24 = tData.lowPrice24h ? ("$" + Number(tData.lowPrice24h).toLocaleString()) : "--";
+                var chg24 = tData.price24hPcnt ? ((Number(tData.price24hPcnt) * 100).toFixed(2) + "%") : "--";
+                var chgColor = (tData.price24hPcnt && Number(tData.price24hPcnt) >= 0) ? "#089981" : "#f23645";
+
+                var otherActiveSym = Object.keys(activePositions)[0];
+                var otherActiveHtml = "";
+                if (otherActiveSym) {
+                    var op = activePositions[otherActiveSym];
+                    var opCol = op.pnl >= 0 ? "#089981" : "#f23645";
+                    otherActiveHtml = `
+                        <div style="margin-top:6px; padding:6px; background:#131722; border-radius:4px; border:1px solid #2a2e39; font-size:11px;">
+                            <span style="color:#787b86;">Account Active:</span>
+                            <a href="javascript:void(0)" onclick="switchSymbol('${otherActiveSym}', null)" style="color:#2962ff; font-weight:700; text-decoration:none;">
+                                #${otherActiveSym} (${op.side})
+                            </a>
+                            <span style="color:${opCol}; font-weight:800; float:right;">${op.pnl >= 0 ? "+" : ""}${Number(op.pnl).toFixed(2)} USDT</span>
+                        </div>
+                    `;
+                }
+
+                if (detailsContent) {
+                    detailsContent.innerHTML = `
+                        <div class="panel-row"><span class="panel-lbl">Symbol</span><span class="panel-val" style="color:#f0f3fa; font-weight:700;">${symbol}</span></div>
+                        <div class="panel-row"><span class="panel-lbl">Last Price</span><span class="panel-val">${lastPrice}</span></div>
+                        <div class="panel-row"><span class="panel-lbl">24h Change</span><span class="panel-val" style="color:${chgColor}; font-weight:700;">${chg24}</span></div>
+                        <div class="panel-row"><span class="panel-lbl">24h High</span><span class="panel-val">${high24}</span></div>
+                        <div class="panel-row"><span class="panel-lbl">24h Low</span><span class="panel-val">${low24}</span></div>
+                        <div class="panel-row" style="margin-top:2px; padding-top:4px; border-top:1px solid #2a2e39;">
+                            <span class="panel-lbl">Bot Signal</span>
+                            <span class="panel-val" style="color:#089981; font-weight:700;">● Scanning 24/7</span>
+                        </div>
+                        ${otherActiveHtml}
+                    `;
+                }
+
+                if (statusEl) {
+                    statusEl.innerHTML = `<span>● <b>${symbol}</b>: Scanning market 24/7 for 1.5x ATR setups (No open position on ${symbol})</span>`;
+                }
+            }
         }
 
         function loadCandlesAndMarkers(symbol, interval) {
@@ -927,26 +1040,41 @@
                         macdLineSeries.setData(finalMacdLine);
                         macdSigSeries.setData(finalMacdSig);
 
+                        // Immediately update OHLC legend with the current symbol's latest bar!
+                        var lastC = finalCandles[finalCandles.length - 1];
+                        var lastE = finalEma[finalEma.length - 1] || { value: lastC.close };
+                        var lastR = finalRsi[finalRsi.length - 1] || { value: 50 };
+                        var diff = lastC.close - lastC.open;
+                        var chg = (((diff) / lastC.open) * 100).toFixed(2);
+                        var col = diff >= 0 ? "#089981" : "#f23645";
+
+                        var legendEl = document.getElementById("ohlc_legend");
+                        if (legendEl) {
+                            legendEl.innerHTML = `
+                                <span style="font-weight:700; color:#f0f3fa;">${symbol} • ${interval}m</span>
+                                <span>O: <span class="legend-val">${lastC.open.toFixed(2)}</span></span>
+                                <span>H: <span class="legend-val">${lastC.high.toFixed(2)}</span></span>
+                                <span>L: <span class="legend-val">${lastC.low.toFixed(2)}</span></span>
+                                <span>C: <span class="legend-val" style="color:${col};">${lastC.close.toFixed(2)} (${diff >= 0 ? "+" : ""}${chg}%)</span></span>
+                                <span>Vol: <span class="legend-val">${Number(lastC.volume).toLocaleString()}</span></span>
+                                <span>EMA (20): <span class="legend-val" style="color:#2962ff;">${Number(lastE.value).toFixed(2)}</span></span>
+                                <span>RSI (14): <span class="legend-val" style="color:#7e57c2;">${Number(lastR.value).toFixed(1)}</span></span>
+                            `;
+                        }
+
+                        // Reset right price scale so it adjusts to the new coin's price range
+                        chartCandles.priceScale('right').applyOptions({ autoScale: true });
+                        chartVol.priceScale('right').applyOptions({ autoScale: true });
+                        chartRsi.priceScale('right').applyOptions({ autoScale: true });
+                        chartMacd.priceScale('right').applyOptions({ autoScale: true });
+
                         // Manage Entry / TP / SL price markers
                         if (entryLine) { candleSeries.removePriceLine(entryLine); entryLine = null; }
                         if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
                         if (slLine) { candleSeries.removePriceLine(slLine); slLine = null; }
 
                         var p = activePositions[symbol];
-                        var statusEl = document.getElementById("posStatusText");
-                        var sideBadge = document.getElementById("active_side_badge");
-                        var sbSym = document.getElementById("sb_sym");
-                        var sbEntry = document.getElementById("sb_entry");
-                        var sbMark = document.getElementById("sb_mark");
-                        var sbTp = document.getElementById("sb_tp");
-                        var sbSl = document.getElementById("sb_sl");
-                        var sbUpnl = document.getElementById("sb_upnl");
-
                         if (p) {
-                            var side = p.side.toUpperCase();
-                            var isBuy = side === "BUY" || side === "LONG";
-                            var pnlColor = p.pnl >= 0 ? "#089981" : "#f23645";
-
                             entryLine = candleSeries.createPriceLine({
                                 price: p.entry,
                                 color: "#2962ff",
@@ -975,24 +1103,9 @@
                                     title: "🔴 SL ($" + Number(p.sl).toLocaleString() + ")",
                                 });
                             }
-
-                            if (statusEl) {
-                                statusEl.innerHTML = `<span class="pos-badge ${isBuy ? 'pos-buy' : 'pos-sell'}">${side}</span>
-                                    <b>${symbol}</b> (${p.size}) | Entry: <b>$${Number(p.entry).toLocaleString()}</b> | Mark: <b>$${Number(p.mark).toLocaleString()}</b> | TP: <span style="color:#089981;">$${Number(p.tp).toLocaleString()}</span> | SL: <span style="color:#f23645;">$${Number(p.sl).toLocaleString()}</span> | PnL: <b style="color:${pnlColor};">${p.pnl >= 0 ? "+" : ""}${Number(p.pnl).toFixed(2)} USDT</b>`;
-                            }
-                            if (sideBadge) { sideBadge.innerText = side; sideBadge.className = "pos-badge " + (isBuy ? "pos-buy" : "pos-sell"); }
-                            if (sbSym) sbSym.innerText = symbol;
-                            if (sbEntry) sbEntry.innerText = "$" + Number(p.entry).toLocaleString();
-                            if (sbMark) sbMark.innerText = "$" + Number(p.mark).toLocaleString();
-                            if (sbTp) sbTp.innerText = "$" + Number(p.tp).toLocaleString();
-                            if (sbSl) sbSl.innerText = "$" + Number(p.sl).toLocaleString();
-                            if (sbUpnl) { sbUpnl.innerText = (p.pnl >= 0 ? "+" : "") + Number(p.pnl).toFixed(2) + " USDT"; sbUpnl.style.color = pnlColor; }
-                        } else {
-                            if (statusEl) statusEl.innerHTML = `<span>● <b>${symbol}</b>: Scanning market 24/7 for 1.5x ATR setups (No open position)</span>`;
-                            if (sideBadge) { sideBadge.innerText = "SCANNING"; sideBadge.className = "pos-badge"; sideBadge.style.background = "#2a2e39"; }
                         }
 
-                        // Display ~120-130 candles like StockNow (sharp, crisp, not chunky bricks!)
+                        // Display ~120-130 candles like StockNow
                         var r = { from: finalCandles.length - 125, to: finalCandles.length };
                         [chartCandles, chartVol, chartRsi, chartMacd].forEach(function(c) {
                             try { c.timeScale().setVisibleLogicalRange(r); } catch(e) {}
@@ -1004,9 +1117,39 @@
 
         function switchSymbol(symbol, rowEl) {
             currentSymbol = symbol;
+
+            // 1. Highlight top navbar button
+            var topPills = document.querySelectorAll("#topSymbolTabs .sym-pill");
+            topPills.forEach(function(p) {
+                var txt = p.innerText.trim();
+                var match = (symbol === "XAUUSDT" && txt.includes("Gold")) || txt === symbol.replace("USDT", "");
+                if (match) p.classList.add("active"); else p.classList.remove("active");
+            });
+
+            // 2. Highlight right sidebar row
             var rows = document.querySelectorAll("#watchlistTbody tr");
-            rows.forEach(function(r) { r.classList.remove("active"); });
-            if (rowEl) rowEl.classList.add("active");
+            rows.forEach(function(r) {
+                if (r.getAttribute("data-sym") === symbol || r.innerText.includes(symbol.replace("USDT",""))) {
+                    r.classList.add("active");
+                } else {
+                    r.classList.remove("active");
+                }
+            });
+
+            // 3. Immediately update top titles and labels before fetch returns
+            document.getElementById("chartSymbolTitle").innerText = symbol;
+            var paneLbl = document.getElementById("pane_candle_label");
+            if (paneLbl) paneLbl.innerHTML = `<span>${symbol}</span> • <span>EMA (20)</span>`;
+
+            var legendEl = document.getElementById("ohlc_legend");
+            if (legendEl) {
+                legendEl.innerHTML = `<span style="font-weight:700; color:#2962ff;">${symbol} • ${currentInterval}m</span> <span>Loading market candles...</span>`;
+            }
+
+            // 4. Update the bottom-right sidebar card immediately
+            updateSidebarPositionCard(symbol);
+
+            // 5. Load candles and markers
             loadCandlesAndMarkers(symbol, currentInterval);
         }
 
@@ -1044,8 +1187,11 @@
 
         document.addEventListener("DOMContentLoaded", function() {
             initCharts();
-            loadCandlesAndMarkers("BTCUSDT", "15");
-            setInterval(function() { loadCandlesAndMarkers(currentSymbol, currentInterval); }, 15000);
+            updateSidebarPositionCard(currentSymbol);
+            loadCandlesAndMarkers(currentSymbol, currentInterval);
+            setInterval(function() {
+                loadCandlesAndMarkers(currentSymbol, currentInterval);
+            }, 15000);
         });
     </script>
 </body>

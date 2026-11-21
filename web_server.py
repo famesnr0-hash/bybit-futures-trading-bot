@@ -540,7 +540,7 @@ def index():
 
         active_cls = "active" if ws == "BTCUSDT" else ""
         watchlist_rows_html += f"""
-        <tr class="{active_cls}" onclick="switchSymbol('{ws}', this)">
+        <tr class="{active_cls}" data-sym="{ws}" onclick="switchSymbol('{ws}', this)">
             <td>
                 <div style="font-weight:700; color:#f0f3fa; font-size:12px;">{display_name}</div>
                 <div style="font-size:10px; color:#787b86;">Bybit Perp</div>
@@ -596,6 +596,7 @@ def index():
         "__TODAY_ROI_PCT__": f"{today_roi_pct:+.2f}",
         "__TODAY_PNL_COLOR__": today_pnl_color,
         "__POS_MAP_JSON__": pos_map_json,
+        "__TICKERS_JSON__": json.dumps(tickers),
         "__POS_ROWS_HTML__": pos_rows_html,
         "__POS_COUNT__": str(len(positions)),
         "__DAILY_LEDGER_ROWS_HTML__": daily_ledger_rows_html,
