@@ -466,6 +466,8 @@ def index():
             except:
                 display_date = d_str
 
+            be_str = f" / {be_cnt} BE" if be_cnt else ""
+
             daily_ledger_rows_html += f"""
             <tr style="border-bottom: 1px solid #1e222d;">
                 <td style="padding:6px 4px; font-weight:700; color:#f0f3fa; font-size:11px; white-space:nowrap;">
@@ -476,7 +478,7 @@ def index():
                     <span style="color:#089981; font-weight:700;">{tp_cnt} TP</span>
                     <span style="color:#787b86;"> / </span>
                     <span style="color:#f23645; font-weight:700;">{sl_cnt} SL</span>
-                    {f'<span style=\"color:#787b86;\"> / {be_cnt} BE</span>' if be_cnt else ''}
+                    <span style="color:#787b86;">{be_str}</span>
                 </td>
                 <td style="padding:6px 4px; text-align:right; font-size:10px; white-space:nowrap;">
                     <div style="color:#089981; font-weight:600;">+${gw:,.2f}</div>
