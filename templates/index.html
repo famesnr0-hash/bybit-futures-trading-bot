@@ -8,6 +8,27 @@
     <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        /* Modern Sleek Scrollbars (TradingView Dark Style) */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2a2e39;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #363a45;
+        }
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: #2a2e39 transparent;
+        }
+
         html, body {
             width: 100%;
             height: 100%;
@@ -367,7 +388,15 @@
             box-shadow: -8px 0 30px rgba(0,0,0,0.8);
         }
         .sidebar-drawer.open { right: 0 !important; }
-        .drawer-content { flex: 1; padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .drawer-content {
+            flex: 1;
+            padding: 12px 14px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
         .drawer-dock { width: 44px; background: #171b26; border-left: 1px solid #2a2e39; display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 6px; }
         .dock-btn { width: 34px; height: 34px; border-radius: 4px; background: transparent; border: none; color: #787b86; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
         .dock-btn:hover { background: #2a2e39; color: #f0f3fa; }
@@ -611,14 +640,35 @@
 
             <!-- TAB 4: JOURNAL & LEDGER -->
             <div id="tab_pane_journal" class="tab-pane" style="display:none;">
-                <div style="font-size:13px; font-weight:800; color:#f0f3fa; margin-bottom:6px;">📖 Daily Ledger</div>
-                <div style="overflow-x:auto;">
-                    <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <div style="font-size:13px; font-weight:800; color:#f0f3fa;">📖 Performance Ledger</div>
+                    <span style="font-size:10.5px; color:#787b86;">Realized Cumulative</span>
+                </div>
+
+                <!-- Aggregate Metric Card -->
+                <div style="background:#171b26; border:1px solid #2a2e39; border-radius:6px; padding:10px; margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:baseline;">
+                        <span style="color:#787b86; font-size:10.5px; font-weight:700; text-transform:uppercase;">All-Time Closed PnL</span>
+                        <span style="font-size:16px; font-weight:800; color:__ALL_NET_COLOR__;">__ALL_NET_PNL__ USDT</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:10.5px; color:#787b86;">
+                        <span>Trades: <strong style="color:#f0f3fa;">__ALL_TRADES_COUNT__</strong> (<span style="color:#089981;">__ALL_TP__ TP</span> / <span style="color:#f23645;">__ALL_SL__ SL</span>)</span>
+                        <span>Gross: <span style="color:#089981;">+$__ALL_GW__</span> / <span style="color:#f23645;">-$__ALL_GL__</span></span>
+                    </div>
+                </div>
+
+                <!-- Daily Performance Ledger (Zero internal scrollbars, natural layout) -->
+                <div style="font-size:11.5px; font-weight:700; color:#2962ff; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">
+                    <span>📅 Daily Summary (Past Sessions)</span>
+                    <a href="/download-daily-ledger" style="font-size:10px; color:#787b86; text-decoration:none;">📥 CSV</a>
+                </div>
+                <div style="width:100%; margin-bottom:16px;">
+                    <table style="width:100%; border-collapse:collapse; font-size:11px;">
                         <thead>
-                            <tr style="border-bottom:1px solid #2a2e39; color:#787b86;">
+                            <tr style="border-bottom:1px solid #2a2e39; color:#787b86; font-size:10px; text-transform:uppercase;">
                                 <th style="padding:4px; text-align:left;">Date</th>
-                                <th style="padding:4px; text-align:center;">Trd</th>
-                                <th style="padding:4px; text-align:center;">TP/SL</th>
+                                <th style="padding:4px; text-align:center;">TP / SL</th>
+                                <th style="padding:4px; text-align:right;">Gross</th>
                                 <th style="padding:4px; text-align:right;">Net PnL</th>
                             </tr>
                         </thead>
@@ -626,6 +676,33 @@
                             __DAILY_LEDGER_ROWS_HTML__
                         </tbody>
                     </table>
+                </div>
+
+                <!-- Recent Closed Executions List -->
+                <div style="font-size:11.5px; font-weight:700; color:#2962ff; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">
+                    <span>📋 Recent Closed Trades</span>
+                    <a href="/download-journal" style="font-size:10px; color:#787b86; text-decoration:none;">📥 All Trades</a>
+                </div>
+                <div style="width:100%; margin-bottom:12px;">
+                    <table style="width:100%; border-collapse:collapse; font-size:11px;">
+                        <thead>
+                            <tr style="border-bottom:1px solid #2a2e39; color:#787b86; font-size:10px; text-transform:uppercase;">
+                                <th style="padding:4px; text-align:left;">Time</th>
+                                <th style="padding:4px; text-align:left;">Symbol</th>
+                                <th style="padding:4px; text-align:right;">Closed PnL</th>
+                                <th style="padding:4px; text-align:center;">Result</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            __CLOSED_ROWS_HTML__
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Action Export Buttons -->
+                <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px; padding-top:10px; border-top:1px solid #2a2e39;">
+                    <a href="/download-daily-ledger" class="btn-action" style="width:100%; text-align:center; text-decoration:none;">📅 Export Daily Ledger (CSV)</a>
+                    <a href="/download-journal" class="btn-action btn-action-outline" style="width:100%; text-align:center; text-decoration:none;">📥 Export All Closed Trades (CSV)</a>
                 </div>
             </div>
         </div>

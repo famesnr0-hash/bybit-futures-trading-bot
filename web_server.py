@@ -439,7 +439,7 @@ def index():
     daily_ledger_rows_html = ""
 
     if not daily_groups:
-        daily_ledger_rows_html = "<tr><td colspan='7' style='text-align:center; padding:14px; color:#94a3b8;'>No daily trading data available yet.</td></tr>"
+        daily_ledger_rows_html = "<tr><td colspan='4' style='text-align:center; padding:14px; color:#787b86;'>No daily trading data available yet.</td></tr>"
     else:
         for d_str in sorted(daily_groups.keys(), reverse=True):
             d_trades = daily_groups[d_str]
@@ -455,8 +455,11 @@ def index():
             all_gw += gw
             all_gl += gl
 
-            net_color = "#34d399" if net_pnl >= 0 else "#ef4444"
-            day_badge = f"<span style='background:{'#065f46' if net_pnl>=0 else '#7f1d1d'}; color:{'#34d399' if net_pnl>=0 else '#f87171'}; padding:2px 5px; border-radius:3px; font-weight:700; font-size:10px;'>{'PROFIT' if net_pnl>=0 else 'LOSS'}</span>"
+            net_color = "#089981" if net_pnl >= 0 else "#f23645"
+            badge_bg = "#08998122" if net_pnl >= 0 else "#f2364522"
+            badge_color = "#089981" if net_pnl >= 0 else "#f23645"
+            badge_border = "#08998144" if net_pnl >= 0 else "#f2364544"
+            day_badge = f"<span style='background:{badge_bg}; color:{badge_color}; border:1px solid {badge_border}; padding:1px 5px; border-radius:3px; font-weight:700; font-size:9.5px;'>{'PROFIT' if net_pnl>=0 else 'LOSS'}</span>"
 
             try:
                 display_date = datetime.strptime(d_str, "%Y-%m-%d").strftime("%b %d")
@@ -464,54 +467,60 @@ def index():
                 display_date = d_str
 
             daily_ledger_rows_html += f"""
-            <tr style="border-bottom: 1px solid #1e293b;">
-                <td style="font-weight:700; color:#f8fafc; font-size:11px; white-space:nowrap;">{display_date}</td>
-                <td style="text-align:center; font-weight:600; color:#94a3b8; font-size:11px;">{len(d_trades)}</td>
-                <td style="text-align:center; font-size:10.5px; white-space:nowrap;">
-                    <span style="color:#34d399; font-weight:700;">{tp_cnt} TP</span> / 
-                    <span style="color:#ef4444; font-weight:700;">{sl_cnt} SL</span> / 
-                    <span style="color:#94a3b8; font-weight:600;">{be_cnt} BE</span>
+            <tr style="border-bottom: 1px solid #1e222d;">
+                <td style="padding:6px 4px; font-weight:700; color:#f0f3fa; font-size:11px; white-space:nowrap;">
+                    <div>{display_date}</div>
+                    <div style="font-size:9.5px; color:#787b86; font-weight:500;">{len(d_trades)} trade{'s' if len(d_trades)!=1 else ''}</div>
                 </td>
-                <td style="color:#34d399; font-size:10.5px; text-align:right; font-weight:600;">+${gw:,.2f}</td>
-                <td style="color:#ef4444; font-size:10.5px; text-align:right; font-weight:600;">-${gl:,.2f}</td>
-                <td style="color:{net_color}; font-size:11px; text-align:right; font-weight:800;">{net_pnl:+,.2f}</td>
-                <td style="text-align:center;">{day_badge}</td>
+                <td style="padding:6px 4px; text-align:center; font-size:10px; white-space:nowrap;">
+                    <span style="color:#089981; font-weight:700;">{tp_cnt} TP</span>
+                    <span style="color:#787b86;"> / </span>
+                    <span style="color:#f23645; font-weight:700;">{sl_cnt} SL</span>
+                    {f'<span style=\"color:#787b86;\"> / {be_cnt} BE</span>' if be_cnt else ''}
+                </td>
+                <td style="padding:6px 4px; text-align:right; font-size:10px; white-space:nowrap;">
+                    <div style="color:#089981; font-weight:600;">+${gw:,.2f}</div>
+                    <div style="color:#f23645; font-weight:600;">-${gl:,.2f}</div>
+                </td>
+                <td style="padding:6px 4px; text-align:right; white-space:nowrap;">
+                    <div style="color:{net_color}; font-size:11.5px; font-weight:800;">{net_pnl:+,.2f}</div>
+                    <div style="margin-top:2px;">{day_badge}</div>
+                </td>
             </tr>
             """
 
     all_net_pnl = all_gw - all_gl
-    all_net_color = "#34d399" if all_net_pnl >= 0 else "#ef4444"
+    all_net_color = "#089981" if all_net_pnl >= 0 else "#f23645"
     all_trades_count = len(closed_trades)
 
     # 3. Build Individual Closed Trades Table for Drawer
     closed_rows_html = ""
     if not closed_trades:
-        closed_rows_html = "<tr><td colspan='6' style='text-align:center; padding: 14px; color: #94a3b8;'>No closed trades recorded yet.</td></tr>"
+        closed_rows_html = "<tr><td colspan='4' style='text-align:center; padding: 14px; color: #787b86;'>No closed trades recorded yet.</td></tr>"
     else:
-        for t in closed_trades[:40]:
+        for t in closed_trades[:35]:
             ts = int(t.get("updatedTime", 0)) / 1000
             dt_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%m-%d %H:%M") if ts else "-"
+            sym = t.get("symbol", "").replace("USDT", "")
             side = t.get("side", "").upper()
             is_buy = side in ("BUY", "LONG")
-            side_badge = f"<span style='background:{'#065f46' if is_buy else '#7f1d1d'}; color:{'#34d399' if is_buy else '#f87171'}; padding:2px 5px; border-radius:3px; font-size:10px; font-weight:700;'>{side}</span>"
+            side_badge = f"<span style='background:{'#08998122' if is_buy else '#f2364522'}; color:{'#089981' if is_buy else '#f23645'}; border:1px solid {'#08998144' if is_buy else '#f2364544'}; padding:1px 4px; border-radius:3px; font-size:9.5px; font-weight:700;'>{side}</span>"
             pnl = float(t.get("closedPnl", 0))
-            pnl_color = "#34d399" if pnl > 0 else "#ef4444"
+            pnl_color = "#089981" if pnl > 0 else "#f23645"
 
             if pnl > 1.5:
-                tag = "<span style='background:#065f46; color:#34d399; padding:2px 5px; border-radius:3px; font-weight:800; font-size:10px;'>🟢 TP</span>"
+                tag = "<span style='background:#08998122; color:#089981; border:1px solid #08998144; padding:1px 4px; border-radius:3px; font-weight:700; font-size:9.5px;'>TP</span>"
             elif pnl < -1.5:
-                tag = "<span style='background:#7f1d1d; color:#f87171; padding:2px 5px; border-radius:3px; font-weight:800; font-size:10px;'>🔴 SL</span>"
+                tag = "<span style='background:#f2364522; color:#f23645; border:1px solid #f2364544; padding:1px 4px; border-radius:3px; font-weight:700; font-size:9.5px;'>SL</span>"
             else:
-                tag = "<span style='background:#1e293b; color:#94a3b8; padding:2px 5px; border-radius:3px; font-weight:800; font-size:10px; border:1px solid #334155;'>⚪ BE</span>"
+                tag = "<span style='background:#1e293b; color:#787b86; border:1px solid #334155; padding:1px 4px; border-radius:3px; font-weight:700; font-size:9.5px;'>BE</span>"
 
             closed_rows_html += f"""
-            <tr>
-                <td style='color:#94a3b8; font-size:10.5px; white-space:nowrap;'>{dt_str}</td>
-                <td><strong style='color:#38bdf8;'>#{t.get('symbol')}</strong></td>
-                <td>{side_badge}</td>
-                <td style='font-size:11px;'>{t.get('closedSize')}</td>
-                <td style='color:{pnl_color}; font-weight:800; font-size:11px;'>{pnl:+,.2f}</td>
-                <td>{tag}</td>
+            <tr style="border-bottom: 1px solid #1e222d;">
+                <td style='padding:5px 4px; color:#787b86; font-size:10px; white-space:nowrap;'>{dt_str}</td>
+                <td style='padding:5px 4px; white-space:nowrap;'><strong style='color:#f0f3fa; font-size:11px;'>{sym}</strong> {side_badge}</td>
+                <td style='padding:5px 4px; text-align:right; color:{pnl_color}; font-weight:800; font-size:11px; white-space:nowrap;'>{pnl:+,.2f}</td>
+                <td style='padding:5px 4px; text-align:center;'>{tag}</td>
             </tr>
             """
 
