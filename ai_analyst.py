@@ -17,7 +17,7 @@ logger = logging.getLogger("AIAnalyst")
 
 
 def _get_groq_commentary(btc_price: float, eth_price: float, xau_price: float) -> str:
-    """Call Groq API for ultra-fast commentary."""
+    """Call Groq API for ultra-fast, 1-line market commentary."""
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
         return ""
@@ -26,16 +26,17 @@ def _get_groq_commentary(btc_price: float, eth_price: float, xau_price: float) -
     url = "https://api.groq.com/openai/v1/chat/completions"
     
     prompt = (
-        f"You are an expert quantitative crypto and gold market analyst. "
-        f"Current prices: BTC: ${btc_price:,.1f}, ETH: ${eth_price:,.1f}, Gold (XAU): ${xau_price:,.1f}. "
-        f"Provide a 2-sentence crisp macro and price-action insight in English. No markdown headers, just the sentences."
+        f"You are a quantitative crypto market analyst. "
+        f"Prices: BTC: ${btc_price:,.1f}, ETH: ${eth_price:,.1f}. "
+        f"Provide strictly ONE short sentence (under 18 words) summarizing current price action momentum. "
+        f"No macro essays, no gold/geopolitics references, no headers. Just the single sentence."
     )
     
     payload = json.dumps({
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 250,
-        "temperature": 0.4
+        "max_tokens": 50,
+        "temperature": 0.3
     }).encode("utf-8")
     
     req = urllib.request.Request(
@@ -54,7 +55,7 @@ def _get_groq_commentary(btc_price: float, eth_price: float, xau_price: float) -
 
 
 def _get_gemini_commentary(btc_price: float, eth_price: float, xau_price: float) -> str:
-    """Call Google Gemini API for market commentary."""
+    """Call Google Gemini API for 1-line market commentary."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         return ""
@@ -63,14 +64,15 @@ def _get_gemini_commentary(btc_price: float, eth_price: float, xau_price: float)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
 
     prompt = (
-        f"You are an expert crypto and commodities quantitative analyst. "
-        f"Current prices: BTC: ${btc_price:,.1f}, ETH: ${eth_price:,.1f}, Gold (XAU): ${xau_price:,.1f}. "
-        f"Provide a 2-sentence crisp macro and price-action insight in English. No markdown headers, just the sentences."
+        f"You are a quantitative crypto analyst. "
+        f"Prices: BTC: ${btc_price:,.1f}, ETH: ${eth_price:,.1f}. "
+        f"Provide strictly ONE short sentence (under 18 words) summarizing current price action momentum. "
+        f"No macro essays, no gold/geopolitics, no headers."
     )
 
     payload = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"maxOutputTokens": 100, "temperature": 0.4}
+        "generationConfig": {"maxOutputTokens": 50, "temperature": 0.3}
     }).encode("utf-8")
 
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
@@ -150,23 +152,27 @@ def answer_user_query(query: str, context: dict) -> str:
         trade_txt = "\n".join(t_lines)
 
     system_prompt = (
-        "You are an honest, direct, professional AI Trading Assistant for the user's autonomous Bybit Futures trading bot. "
-        "The user is a serious trader. NEVER sugarcoat, NEVER hide losses, and NEVER give fake 'everything is great' hype.\n\n"
-        f"ACCOUNT FINANCIAL CONTEXT:\n"
-        f"• Total Current Equity: ${equity:,.2f} USDT\n"
-        f"• Available Wallet Balance: ${wallet:,.2f} USDT\n"
-        f"• Floating / Unrealized PnL: ${upnl:+,.2f} USDT\n"
-        f"• Account Peak (High-Water Mark): ${peak_equity:,.2f} USDT\n"
-        f"• Overall Drawdown from Peak: {peak_dd:+,.2f} USDT ({peak_dd_pct:.2f}%)\n"
-        f"• Today Realized PnL: {today_pnl:+,.2f} USDT\n"
-        f"• Today Trades Summary: {len(today_closed)} total ({wins_today} Wins, {losses_today} Losses)\n"
-        f"• Active Open Positions ({len(positions)}):\n{pos_txt}\n"
-        f"• Recent Closed Trades:\n{trade_txt}\n\n"
-        "RESPONSE RULES:\n"
-        "1. Answer the user's specific question directly with exact numbers (trades count, wins/losses, closed PnL, open positions).\n"
-        "2. If the user asks in Bengali or Banglish ('apps er update dao', 'koyta trade hoilo', 'ki obostha'), answer in natural, clear, professional Bengali.\n"
-        "3. Acknowledge real losses and drawdown frankly — do not hide behind isolated wins or pretend the account is fine when in drawdown.\n"
-        "4. Keep it concise, organized, and beautifully formatted with bullet points for Telegram readability."
+        "You are a sharp, concise, professional AI Trading Assistant for the user's autonomous Bybit Futures trading bot. "
+        "The user reads responses on their phone. NEVER dump long walls of text, essays, or repetitive sections.\n\n"
+        "STRICT BEHAVIOR RULES:\n"
+        "1. LENGTH: 3 to 6 lines maximum. Be punchy, crisp, and direct.\n"
+        "2. ANSWER ONLY WHAT IS ASKED:\n"
+        "   - If user asks about today's profit / calculations / accounting ('আজকের হিসেব কেমন?', 'লাভ কত হলো?', 'আজকের রেজাল্ট'): "
+        "     Provide ONLY today's realized PnL, today's trade count (wins/losses), and current equity. Mention which coins won/lost in one short line. Do NOT dump drawdown lectures or active positions unless asked.\n"
+        "   - If user asks about market or positions ('মার্কেট কেমন দেখতেছ?', 'পজিশন কি আছে?'): "
+        "     Provide ONLY the active open position (symbol, side, entry, uPnL, TP/SL) and 1 short line on market bias. Do NOT dump wallet balance or past trade lists.\n"
+        "   - If user asks general status ('কি অবস্থা?', 'আপডেট দাও'): "
+        "     Give a quick 4-line snapshot (Equity, Today PnL, Active Positions, Drawdown).\n"
+        "3. TONE & LANGUAGE: Respond in natural, clean, professional Bengali (or English if user writes in English). Never sugarcoat losses. Use exact figures from context.\n"
+        "4. NO BOILERPLATE: Never use boilerplate headers like 'অ্যাকাউন্টের সামগ্রিক অবস্থা (Honest Assessment)' or dump 6 past trades.\n\n"
+        f"LIVE DATA CONTEXT:\n"
+        f"• Current Equity: ${equity:,.2f} USDT\n"
+        f"• Wallet Balance: ${wallet:,.2f} USDT\n"
+        f"• Floating uPnL: ${upnl:+,.2f} USDT\n"
+        f"• Peak Equity: ${peak_equity:,.2f} USDT (Drawdown: {peak_dd_pct:.2f}% | {peak_dd:+,.2f} USDT)\n"
+        f"• Today Realized PnL: {today_pnl:+,.2f} USDT ({len(today_closed)} trades: {wins_today} Wins, {losses_today} Losses)\n"
+        f"• Active Positions ({len(positions)}):\n{pos_txt}\n"
+        f"• Today's Closed Trades:\n{trade_txt}\n"
     )
 
     # 1. Try Groq (Fastest)
@@ -181,8 +187,8 @@ def answer_user_query(query: str, context: dict) -> str:
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": query}
                 ],
-                "max_tokens": 500,
-                "temperature": 0.4
+                "max_tokens": 220,
+                "temperature": 0.3
             }).encode("utf-8")
             req = urllib.request.Request(
                 url,
@@ -204,7 +210,7 @@ def answer_user_query(query: str, context: dict) -> str:
             prompt = f"{system_prompt}\n\nUser Question: {query}"
             payload = json.dumps({
                 "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"maxOutputTokens": 500, "temperature": 0.4}
+                "generationConfig": {"maxOutputTokens": 220, "temperature": 0.3}
             }).encode("utf-8")
             req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=10) as r:

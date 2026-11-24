@@ -84,20 +84,33 @@ def send_message(text: str, parse_mode: str = "HTML") -> bool:
 
 
 def send_trade_alert(symbol: str, side: str, entry_price: float, sl: float, tp: float, qty: float, reason: str = ""):
-    """Sends an instant alert when a trade is executed."""
+    """Sends a clean, high-impact alert when a trade is executed."""
     side_emoji = "🟢 BUY (LONG)" if side.upper() in ("BUY", "LONG") else "🔴 SELL (SHORT)"
-    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    now_str = datetime.now(timezone.utc).strftime("%H:%M UTC")
+
+    # Estimated $ reward / risk
+    est_gain_txt = ""
+    est_loss_txt = ""
+    try:
+        if tp and qty:
+            gain_usd = abs(float(tp) - float(entry_price)) * float(qty)
+            est_gain_txt = f" (Est: +${gain_usd:,.2f})"
+        if sl and qty:
+            loss_usd = abs(float(entry_price) - float(sl)) * float(qty)
+            est_loss_txt = f" (Risk: -${loss_usd:,.2f})"
+    except Exception:
+        pass
 
     text = (
-        f"<b>🚨 NEW TRADE EXECUTED</b>\n\n"
-        f"<b>Symbol:</b> #{symbol.upper()}\n"
-        f"<b>Action:</b> {side_emoji}\n"
-        f"<b>Entry Price:</b> <code>${entry_price:,.2f}</code>\n"
-        f"<b>Stop Loss:</b> <code>${sl:,.2f}</code>\n"
-        f"<b>Take Profit:</b> <code>${tp:,.2f}</code>\n"
-        f"<b>Quantity:</b> <code>{qty}</code>\n"
-        f"<b>Signal Reason:</b> <i>{reason}</i>\n"
-        f"<b>Timestamp:</b> {now_str}\n"
+        f"🚨 <b>NEW TRADE EXECUTED</b>\n"
+        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"🪙 <b>Pair:</b> #{symbol.upper()}\n"
+        f"⚡ <b>Action:</b> {side_emoji}\n"
+        f"💵 <b>Entry:</b> <code>${entry_price:,.2f}</code> (Qty: {qty})\n"
+        f"🎯 <b>TP:</b> <code>${tp:,.2f}</code>{est_gain_txt}\n"
+        f"🛡️ <b>SL:</b> <code>${sl:,.2f}</code>{est_loss_txt}\n"
+        f"💡 <b>Strategy:</b> <i>{reason or 'Confluence Indicator Breakout'}</i>\n"
+        f"⏱️ <b>Time:</b> {now_str}\n"
     )
     return send_message(text)
 
@@ -113,21 +126,21 @@ def send_hourly_report(
     recent_closed: list = None,
     peak_equity: float = 1212.71
 ):
-    """Sends comprehensive, transparent hourly report with closed trades, real peak drawdown, and live positions."""
+    """Sends a crisp, compact, glanceable hourly report with zero fluff."""
     if equity is None:
         equity = balance
-    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    now_str = datetime.now(timezone.utc).strftime("%H:%M UTC")
 
     # Real Drawdown from Peak Equity (High-Water Mark)
     peak_dd_usd = equity - peak_equity
     peak_dd_pct = (peak_dd_usd / peak_equity) * 100 if peak_equity > 0 else 0.0
 
     if peak_dd_pct <= -15.0:
-        status_txt = "⚠️ DRAWDOWN RECOVERY MODE (Path 1 Lockdown)"
+        status_badge = "⚠️ Recovery"
     elif peak_dd_pct <= -5.0:
-        status_txt = "🟡 CAUTION / REBUILDING"
+        status_badge = "🟡 Rebuilding"
     else:
-        status_txt = "🟢 STABLE / NOMINAL"
+        status_badge = "🟢 Stable"
 
     # Closed Trades Summary Today
     closed_today = closed_trades_today or []
@@ -136,56 +149,59 @@ def send_hourly_report(
     losses_today = sum(1 for t in closed_today if float(t.get("closedPnl", 0)) <= 0)
     win_rate = (wins_today / total_trades_today * 100) if total_trades_today > 0 else 0.0
 
-    # Recent Closed Trades List (up to 5)
-    trades_sample = recent_closed or closed_today
-    if trades_sample:
-        trade_lines = []
-        for t in trades_sample[:5]:
-            sym = t.get("symbol", "")
-            pnl = float(t.get("closedPnl", 0))
-            side = t.get("side", "").upper()
-            icon = "🟢 TP" if pnl > 0 else "🔴 SL"
-            trade_lines.append(f"• {sym} ({side}): <code>{pnl:+,.2f} USDT</code> [{icon}]")
-        closed_trades_txt = "\n".join(trade_lines)
-    else:
-        closed_trades_txt = "• No closed trades yet"
-
-    # Active Open Positions
+    # Active Open Positions (Compact & Informative)
     if open_positions:
         pos_lines = []
         for p in open_positions:
-            sym = p.get('symbol', '')
-            side = p.get('side', '')
+            sym = p.get('symbol', '').replace("USDT", "")
+            side = p.get('side', '').upper()
             size = p.get('size', '')
             upnl = float(p.get('unrealisedPnl', 0.0))
             entry = p.get('avgPrice') or p.get('entryPrice') or ''
-            mark = p.get('markPrice') or ''
+            tp = p.get('takeProfit') or ''
+            sl = p.get('stopLoss') or ''
             icon = "🟢" if upnl >= 0 else "🔴"
             price_info = f" @ ${float(entry):,.2f}" if entry else ""
-            pos_lines.append(f"• {sym} ({side} {size}{price_info}): <code>{upnl:+,.2f} USDT</code> {icon}")
+            tp_sl_info = f"\n  ↳ TP: <code>${float(tp):,.2f}</code> | SL: <code>${float(sl):,.2f}</code>" if (tp and sl and float(tp) > 0 and float(sl) > 0) else ""
+            pos_lines.append(f"• <b>{sym}</b> ({side} {size}{price_info}): <code>{upnl:+,.2f} USDT</code> {icon}{tp_sl_info}")
         pos_text = "\n".join(pos_lines)
     else:
-        pos_text = "• None (Searching for high-confluence setups)"
+        pos_text = "• <i>No active positions (Scanning setups...)</i>"
 
-    ai_block = ""
-    # Filter out empty or error insight
+    # Closed trades today (Compact, top 3)
+    trades_sample = recent_closed or closed_today
+    if trades_sample:
+        trade_lines = []
+        for t in trades_sample[:3]:
+            sym = t.get("symbol", "").replace("USDT", "")
+            pnl = float(t.get("closedPnl", 0))
+            side = t.get("side", "").upper()
+            icon = "TP ✅" if pnl > 0 else "SL ❌"
+            trade_lines.append(f"• {sym} ({side}): <code>{pnl:+,.2f} USDT</code> [{icon}]")
+        closed_trades_txt = "\n\n<b>🏁 Recent Trades:</b>\n" + "\n".join(trade_lines)
+    else:
+        closed_trades_txt = ""
+
+    # Market Bias (Clean 1-liner, no essays)
+    bias_block = ""
     if ai_insight and "feed failure" not in ai_insight.lower() and "zero" not in ai_insight.lower():
-        ai_block = f"\n<b>🤖 Market Context (AI):</b>\n<i>{ai_insight}</i>\n"
+        clean_bias = " ".join(ai_insight.strip().splitlines())
+        if len(clean_bias) > 130:
+            clean_bias = clean_bias[:127] + "..."
+        bias_block = f"\n\n📊 <b>Market Bias:</b> <i>{clean_bias}</i>"
+
+    pnl_sign = "🟢" if daily_pnl >= 0 else "🔴"
 
     text = (
-        f"<b>📊 BYBIT AUTONOMOUS BOT — HOURLY REPORT</b>\n"
-        f"<i>Time: {now_str}</i>\n\n"
-        f"<b>Status:</b> {status_txt}\n"
-        f"💰 <b>Total Equity:</b> <code>${equity:,.2f} USDT</code>\n"
-        f"💼 <b>Wallet Balance:</b> <code>${balance:,.2f} USDT</code>\n"
-        f"⛰️ <b>Peak Equity (HWM):</b> <code>${peak_equity:,.2f} USDT</code>\n"
-        f"📉 <b>Drawdown from Peak:</b> <code>{peak_dd_pct:.2f}% ({peak_dd_usd:+,.2f} USDT)</code>\n"
-        f"📅 <b>Today Realized PnL:</b> <code>{daily_pnl:+,.2f} USDT</code>\n\n"
-        f"<b>📋 Today's Trades ({total_trades_today}):</b>\n"
-        f"• Wins: {wins_today} | Losses: {losses_today} (Win Rate: {win_rate:.1f}%)\n\n"
-        f"<b>🏁 Recent Closed Trades:</b>\n{closed_trades_txt}\n\n"
-        f"<b>⚡ Open Positions ({len(open_positions) if open_positions else 0}):</b>\n{pos_text}\n"
-        f"{ai_block}"
+        f"⚡ <b>BYBIT BOT HOURLY UPDATE</b> [{now_str}]\n"
+        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"💰 <b>Equity:</b> <code>${equity:,.2f} USDT</code> [{status_badge}]\n"
+        f"📉 <b>Drawdown:</b> <code>{peak_dd_pct:.2f}% ({peak_dd_usd:+,.2f} USDT)</code>\n"
+        f"{pnl_sign} <b>Today PnL:</b> <code>{daily_pnl:+,.2f} USDT</code> ({wins_today}W / {losses_today}L | {win_rate:.0f}%)\n\n"
+        f"🎯 <b>Active Positions ({len(open_positions) if open_positions else 0}):</b>\n"
+        f"{pos_text}"
+        f"{closed_trades_txt}"
+        f"{bias_block}"
     )
     return send_message(text)
 
