@@ -1020,6 +1020,47 @@
                     statusEl.innerHTML = `<span class="pos-badge ${isBuy ? 'pos-buy' : 'pos-sell'}">${side}</span>
                         <b>${symbol}</b> (${p.size}) | Entry: <b>$${Number(p.entry).toLocaleString()}</b> | Mark: <b>$${Number(p.mark).toLocaleString()}</b> | TP: <span style="color:#089981;">$${Number(p.tp).toLocaleString()}</span> | SL: <span style="color:#f23645;">$${Number(p.sl).toLocaleString()}</span> | PnL: <b style="color:${pnlColor};">${p.pnl >= 0 ? "+" : ""}${Number(p.pnl).toFixed(2)} USDT</b>`;
                 }
+
+                var drawerDetailsEl = document.getElementById("active_drawer_details");
+                if (drawerDetailsEl) {
+                    var adv = p.ai_advice || { action_short: "HOLD", action_name: "HOLD (Let Trade Run)", confidence: 75.0, rationale: "Monitoring live momentum and price action.", cur_r: 0.0 };
+                    var badgeColor = adv.action_short === "HOLD" ? "#2962ff" : (adv.action_short === "SL_TO_BE" ? "#089981" : (adv.action_short === "TAKE_PARTIAL" ? "#f7a600" : "#f23645"));
+                    
+                    drawerDetailsEl.innerHTML = `
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                            <span style="font-weight:800; font-size:13px; color:#f0f3fa;">#${symbol}</span>
+                            <span class="pos-badge ${isBuy ? 'pos-buy' : 'pos-sell'}">${side}</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid #1e222d;">
+                            <span>Entry Price:</span><strong style="color:#f0f3fa;">$${Number(p.entry).toLocaleString()}</strong>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid #1e222d;">
+                            <span>Mark Price:</span><strong style="color:#f0f3fa;">$${Number(p.mark).toLocaleString()}</strong>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid #1e222d;">
+                            <span>Take Profit (2.0R):</span><strong style="color:#089981;">$${Number(p.tp).toLocaleString()}</strong>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid #1e222d;">
+                            <span>Stop Loss (1.5R):</span><strong style="color:#f23645;">$${Number(p.sl).toLocaleString()}</strong>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid #1e222d;">
+                            <span>Unrealized PnL:</span><strong style="color:${pnlColor};">${p.pnl >= 0 ? "+" : ""}${Number(p.pnl).toFixed(2)} USDT</strong>
+                        </div>
+
+                        <div style="margin-top:10px; padding:10px; background:#1e222d; border-radius:6px; border:1px solid #2a2e39;">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span style="font-size:10.5px; font-weight:800; color:#2962ff;">🤖 AI ADVISOR (SHADOW MODE)</span>
+                                <span style="font-size:9.5px; font-weight:700; color:${badgeColor}; background:${badgeColor}22; padding:1px 5px; border-radius:3px; border:1px solid ${badgeColor}44;">${adv.action_short}</span>
+                            </div>
+                            <div style="font-size:12px; font-weight:800; color:#f0f3fa; margin-top:5px;">${adv.action_name}</div>
+                            <div style="font-size:10.5px; color:#787b86; margin-top:3px; line-height:1.4;">${adv.rationale}</div>
+                            <div style="font-size:9.5px; color:#787b86; margin-top:6px; border-top:1px solid #2a2e39; padding-top:4px; display:flex; justify-content:space-between;">
+                                <span>AI Confidence: <strong style="color:#f0f3fa;">${Number(adv.confidence).toFixed(1)}%</strong></span>
+                                <span>PnL: <strong style="color:${pnlColor};">${adv.cur_r >= 0 ? "+" : ""}${adv.cur_r} R</strong></span>
+                            </div>
+                        </div>
+                    `;
+                }
             } else {
                 if (sideBadge) {
                     sideBadge.innerText = "SCANNING";
@@ -1067,6 +1108,19 @@
 
                 if (statusEl) {
                     statusEl.innerHTML = `<span>● <b>${symbol}</b>: Scanning market 24/7 for 1.5x ATR setups (No open position on ${symbol})</span>`;
+                }
+
+                var drawerDetailsEl = document.getElementById("active_drawer_details");
+                if (drawerDetailsEl) {
+                    drawerDetailsEl.innerHTML = `
+                        <div style="text-align:center; padding:16px 8px;">
+                            <div style="font-size:20px; margin-bottom:6px;">⚡</div>
+                            <div style="color:#f0f3fa; font-weight:700; font-size:12px;">No Active Position on ${symbol}</div>
+                            <div style="color:#787b86; font-size:10.5px; margin-top:4px; line-height:1.5;">
+                                Bot engine is 24/7 scanning the market. When an order opens, real-time metrics and AI Shadow Mode advice will appear here automatically.
+                            </div>
+                        </div>
+                    `;
                 }
             }
         }

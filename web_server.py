@@ -367,15 +367,39 @@ def index():
     for p in positions:
         sym = p.get("symbol")
         active_syms.add(sym)
+        p_entry = float(p.get("entryPrice", 0))
+        p_mark = float(p.get("markPrice", 0))
+        p_side = p.get("side", "BUY")
+
+        # Evaluate AI Trade Advisor (Shadow Mode)
+        ai_adv_data = None
+        try:
+            import ai_trade_advisor
+            adv = ai_trade_advisor.get_latest_advice(sym)
+            if not adv:
+                adv = ai_trade_advisor.evaluate_open_position(sym, p_side, p_entry, p_mark)
+            if adv:
+                ai_adv_data = {
+                    "action_id": adv["action_id"],
+                    "action_name": adv["action_name"],
+                    "action_short": adv["action_short"],
+                    "confidence": round(adv["confidence"], 1),
+                    "rationale": adv["rationale"],
+                    "cur_r": round(adv["cur_r"], 2)
+                }
+        except Exception:
+            pass
+
         pos_map[sym] = {
-            "side": p.get("side"),
+            "side": p_side,
             "size": p.get("size"),
-            "entry": float(p.get("entryPrice", 0)),
-            "mark": float(p.get("markPrice", 0)),
+            "entry": p_entry,
+            "mark": p_mark,
             "tp": float(p.get("takeProfit", 0)) if p.get("takeProfit") else 0.0,
             "sl": float(p.get("stopLoss", 0)) if p.get("stopLoss") else 0.0,
             "liq": float(p.get("liqPrice", 0)) if p.get("liqPrice") else 0.0,
-            "pnl": float(p.get("unrealisedPnl", 0))
+            "pnl": float(p.get("unrealisedPnl", 0)),
+            "ai_advice": ai_adv_data
         }
     pos_map_json = json.dumps(pos_map)
 

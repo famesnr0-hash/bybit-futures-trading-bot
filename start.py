@@ -161,6 +161,30 @@ def run_hourly_telegram_task():
         time.sleep(30)
 
 
+def run_ai_trade_advisor_loop():
+    """Runs AI Trade Advisor in Shadow Mode (Pure Read-Only)."""
+    print("[*] Starting AI Trade Advisor loop (Shadow Mode)...")
+    time.sleep(20)  # Wait for broker init
+    is_testnet = os.getenv("BYBIT_TESTNET", "False").strip().lower() in ("true", "1", "yes")
+    is_demo = os.getenv("BYBIT_DEMO", "True").strip().lower() in ("true", "1", "yes")
+    if is_demo:
+        is_testnet = False
+    
+    try:
+        broker = BybitBroker(testnet=is_testnet, demo=is_demo)
+    except Exception as e:
+        print(f"[!] AI Advisor broker init failed: {e}")
+        return
+
+    while True:
+        try:
+            import ai_trade_advisor
+            ai_trade_advisor.check_and_notify_advisories(broker, send_telegram=True)
+        except Exception as e:
+            print(f"[!] AI Trade Advisor loop error: {e}")
+        time.sleep(45)
+
+
 if __name__ == "__main__":
     journal.init_journal_db()
 
@@ -176,7 +200,11 @@ if __name__ == "__main__":
     ai_listener_thread = threading.Thread(target=telegram_ai_listener.run_telegram_ai_listener, daemon=True)
     ai_listener_thread.start()
 
-    # 4. Start FastAPI Web Server on main thread (Render entrypoint)
+    # 4. Start AI Trade Advisor (Shadow Mode - Zero Live Order Risk)
+    advisor_thread = threading.Thread(target=run_ai_trade_advisor_loop, daemon=True)
+    advisor_thread.start()
+
+    # 5. Start FastAPI Web Server on main thread (Render entrypoint)
     port = int(os.getenv("PORT", 8080))
     print(f"[*] Starting FastAPI Web Server on port {port}...")
     uvicorn.run(web_server.app, host="0.0.0.0", port=port)
