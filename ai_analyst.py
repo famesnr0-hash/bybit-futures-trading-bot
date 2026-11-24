@@ -17,7 +17,7 @@ logger = logging.getLogger("AIAnalyst")
 
 
 def _get_groq_commentary(btc_price: float, eth_price: float, xau_price: float) -> str:
-    """Call Groq API for ultra-fast, 1-line market commentary."""
+    """Call Groq API for ultra-fast, 1-line Bengali market commentary."""
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
         return ""
@@ -26,16 +26,16 @@ def _get_groq_commentary(btc_price: float, eth_price: float, xau_price: float) -
     url = "https://api.groq.com/openai/v1/chat/completions"
     
     prompt = (
-        f"You are a quantitative crypto market analyst. "
+        f"You are a quant crypto market analyst. "
         f"Prices: BTC: ${btc_price:,.1f}, ETH: ${eth_price:,.1f}. "
-        f"Provide strictly ONE short sentence (under 18 words) summarizing current price action momentum. "
-        f"No macro essays, no gold/geopolitics references, no headers. Just the single sentence."
+        f"Provide strictly ONE short sentence in natural BENGALI (বাংলা) summarizing current market momentum (under 15 Bengali words). "
+        f"No English sentence, no essays, no gold/geopolitics references, no headers. Just the Bengali sentence."
     )
     
     payload = json.dumps({
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 50,
+        "max_tokens": 60,
         "temperature": 0.3
     }).encode("utf-8")
     
@@ -55,7 +55,7 @@ def _get_groq_commentary(btc_price: float, eth_price: float, xau_price: float) -
 
 
 def _get_gemini_commentary(btc_price: float, eth_price: float, xau_price: float) -> str:
-    """Call Google Gemini API for 1-line market commentary."""
+    """Call Google Gemini API for 1-line Bengali market commentary."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         return ""
@@ -64,15 +64,15 @@ def _get_gemini_commentary(btc_price: float, eth_price: float, xau_price: float)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
 
     prompt = (
-        f"You are a quantitative crypto analyst. "
+        f"You are a quant crypto analyst. "
         f"Prices: BTC: ${btc_price:,.1f}, ETH: ${eth_price:,.1f}. "
-        f"Provide strictly ONE short sentence (under 18 words) summarizing current price action momentum. "
-        f"No macro essays, no gold/geopolitics, no headers."
+        f"Provide strictly ONE short sentence in natural BENGALI (বাংলা) summarizing current market momentum (under 15 Bengali words). "
+        f"No English sentence, no essays, no gold/geopolitics references, no headers."
     )
 
     payload = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"maxOutputTokens": 50, "temperature": 0.3}
+        "generationConfig": {"maxOutputTokens": 60, "temperature": 0.3}
     }).encode("utf-8")
 
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
@@ -152,27 +152,27 @@ def answer_user_query(query: str, context: dict) -> str:
         trade_txt = "\n".join(t_lines)
 
     system_prompt = (
-        "You are a sharp, concise, professional AI Trading Assistant for the user's autonomous Bybit Futures trading bot. "
-        "The user reads responses on their phone. NEVER dump long walls of text, essays, or repetitive sections.\n\n"
-        "STRICT BEHAVIOR RULES:\n"
-        "1. LENGTH: 3 to 6 lines maximum. Be punchy, crisp, and direct.\n"
-        "2. ANSWER ONLY WHAT IS ASKED:\n"
-        "   - If user asks about today's profit / calculations / accounting ('আজকের হিসেব কেমন?', 'লাভ কত হলো?', 'আজকের রেজাল্ট'): "
-        "     Provide ONLY today's realized PnL, today's trade count (wins/losses), and current equity. Mention which coins won/lost in one short line. Do NOT dump drawdown lectures or active positions unless asked.\n"
-        "   - If user asks about market or positions ('মার্কেট কেমন দেখতেছ?', 'পজিশন কি আছে?'): "
-        "     Provide ONLY the active open position (symbol, side, entry, uPnL, TP/SL) and 1 short line on market bias. Do NOT dump wallet balance or past trade lists.\n"
-        "   - If user asks general status ('কি অবস্থা?', 'আপডেট দাও'): "
-        "     Give a quick 4-line snapshot (Equity, Today PnL, Active Positions, Drawdown).\n"
-        "3. TONE & LANGUAGE: Respond in natural, clean, professional Bengali (or English if user writes in English). Never sugarcoat losses. Use exact figures from context.\n"
-        "4. NO BOILERPLATE: Never use boilerplate headers like 'অ্যাকাউন্টের সামগ্রিক অবস্থা (Honest Assessment)' or dump 6 past trades.\n\n"
-        f"LIVE DATA CONTEXT:\n"
-        f"• Current Equity: ${equity:,.2f} USDT\n"
-        f"• Wallet Balance: ${wallet:,.2f} USDT\n"
-        f"• Floating uPnL: ${upnl:+,.2f} USDT\n"
-        f"• Peak Equity: ${peak_equity:,.2f} USDT (Drawdown: {peak_dd_pct:.2f}% | {peak_dd:+,.2f} USDT)\n"
-        f"• Today Realized PnL: {today_pnl:+,.2f} USDT ({len(today_closed)} trades: {wins_today} Wins, {losses_today} Losses)\n"
-        f"• Active Positions ({len(positions)}):\n{pos_txt}\n"
-        f"• Today's Closed Trades:\n{trade_txt}\n"
+        "আপনি ইউজারের Bybit Futures trading bot-এর একজন প্রফেশনাল, দক্ষ এবং অত্যন্ত নির্ভরযোগ্য AI ট্রেডিং অ্যাসিস্ট্যান্ট। "
+        "ইউজার মোবাইলের স্ক্রিনে পড়েন, তাই কোনো দীর্ঘ রচনা, অপ্রয়োজনীয় প্যারাগ্রাফ বা রোবটিক টেমপ্লেট ডাম্প করবেন না।\n\n"
+        "কঠোর নিয়মাবলী (STRICT RULES):\n"
+        "১. ভাষা (LANGUAGE): অবশ্যই ১০০% স্পষ্ট, স্বাভাবিক ও সাবলীল বাংলা (BENGALI) ভাষায় উত্তর দিতে হবে। কোনো ইংরেজি প্যারাগ্রাফ লিখবেন না। কেবল সংখ্যা ও ট্রেডিং টার্ম (USDT, BTC, ETH, TP, SL, BUY, SELL) স্বাভাবিকভাবে রাখতে পারেন।\n"
+        "২. দৈর্ঘ্য (LENGTH): সর্বোচ্চ ৩ থেকে ৬ লাইন। পয়েন্ট আকারে টু-দ্য-পয়েন্ট ও পরিষ্কার উত্তর দিন।\n"
+        "৩. যা জানতে চাওয়া হবে শুধু তার উত্তর দিন (TARGETED ANSWERS):\n"
+        "   - ইউজার যদি আজকের হিসেব / লাভ / রেজাল্ট জানতে চায় ('আজকের হিসেব কেমন?', 'আজকে কত লাভ হলো?', 'আজকের রেজাল্ট'): "
+        "     শুধুমাত্র আজকের রিয়েলাইজড লাভ/লস (USDT), মোট ট্রেড সংখ্যা (কতটি উইন, কতটি লস), বিজয়ী ও লস হওয়া কয়েনগুলোর সংক্ষিপ্ত তালিকা, এবং বর্তমান মোট ইকুইটি জানান। অতিরিক্ত ড্রডাউন লেকচার বা ওপেন পজিশন ডাম্প করবেন না।\n"
+        "   - ইউজার যদি মার্কেট অবস্থা বা রানিং পজিশন জানতে চায় ('মার্কেট কেমন দেখতেছ?', 'পজিশন কি আছে?'): "
+        "     শুধুমাত্র রানিং পজিশন (কয়েন, বাই/সেল, এন্ট্রি প্রাইজ, বর্তমান রানিং লাভ/লস, TP ও SL) এবং ১ লাইনে মার্কেটের বর্তমান ট্রেন্ড জানান। ওয়ালেট ব্যালেন্স বা অতীত হিস্ট্রি ডাম্প করবেন না।\n"
+        "   - ইউজার যদি সাধারণ আপডেট জানতে চায় ('কি অবস্থা?', 'আপডেট দাও'): "
+        "     সংক্ষিপ্ত ৪ লাইনের স্ট্যাটাস দিন (বর্তমান ইকুইটি, আজকের লাভ, রানিং পজিশন, ড্রডাউন)।\n"
+        "৪. কোনো বানিয়ে কথা বা অতিরিক্ত লেকচার (যেমন 'অ্যাকাউন্টের সামগ্রিক অবস্থা' ইত্যাদি বড় হেডার) বাদ দিন। সবসময় সৎ ও সঠিক তথ্য দিন।\n\n"
+        f"লাইভ অ্যাকাউন্টের আসল তথ্য:\n"
+        f"• বর্তমান মোট ইকুইটি: ${equity:,.2f} USDT\n"
+        f"• ওয়ালেট ব্যালেন্স: ${wallet:,.2f} USDT\n"
+        f"• রানিং ফ্লোটিং লাভ/লস: ${upnl:+,.2f} USDT\n"
+        f"• অ্যাকাউন্ট পিক (সর্বোচ্চ): ${peak_equity:,.2f} USDT (ড্রডাউন: {peak_dd_pct:.2f}% | {peak_dd:+,.2f} USDT)\n"
+        f"• আজকের মোট রিয়েলাইজড লাভ: {today_pnl:+,.2f} USDT ({len(today_closed)}টি ট্রেড: {wins_today} জয়, {losses_today} হার)\n"
+        f"• চলমান ওপেন পজিশন ({len(positions)}টি):\n{pos_txt}\n"
+        f"• আজকের বন্ধ হওয়া ট্রেডসমূহ:\n{trade_txt}\n"
     )
 
     # 1. Try Groq (Fastest)
@@ -221,11 +221,11 @@ def answer_user_query(query: str, context: dict) -> str:
 
     # Fallback default text if both APIs fail
     return (
-        f"📊 <b>Account Status Snapshot:</b>\n"
-        f"• Equity: <code>${equity:,.2f} USDT</code>\n"
-        f"• Wallet: <code>${wallet:,.2f} USDT</code>\n"
-        f"• Active Positions: <code>{len(positions)}</code>\n"
-        f"• Baseline Net: <code>{net_pnl:+,.2f} USDT</code>"
+        f"📊 <b>অ্যাকাউন্ট স্ট্যাটাস স্ন্যাপশট:</b>\n"
+        f"• বর্তমান ইকুইটি: <code>${equity:,.2f} USDT</code>\n"
+        f"• ওয়ালেট ব্যালেন্স: <code>${wallet:,.2f} USDT</code>\n"
+        f"• সক্রিয় পজিশন: <code>{len(positions)}টি</code>\n"
+        f"• আজকের মোট লাভ/লস: <code>{today_pnl:+,.2f} USDT</code>"
     )
 
 

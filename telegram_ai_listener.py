@@ -182,14 +182,14 @@ def handle_message(message: dict):
         peak_dd_pct = (peak_dd / peak_equity) * 100
 
         status_msg = (
-            "📊 <b>Bybit Live Account Status</b>\n\n"
-            f"💰 <b>Equity:</b> <code>${equity:,.2f} USDT</code>\n"
-            f"💼 <b>Wallet Balance:</b> <code>${wallet:,.2f} USDT</code>\n"
-            f"📈 <b>Unrealized PnL:</b> <code>{upnl:+,.2f} USDT</code>\n"
-            f"⛰️ <b>Peak Equity (HWM):</b> <code>${peak_equity:,.2f} USDT</code>\n"
-            f"📉 <b>Drawdown from Peak:</b> <code>{peak_dd_pct:.2f}% ({peak_dd:+,.2f} USDT)</code>\n"
-            f"📅 <b>Today Realized PnL:</b> <code>{today_pnl:+,.2f} USDT</code> ({len(today_closed)} trades)\n"
-            f"⚡ <b>Active Positions:</b> <code>{len(open_pos)} টি</code>\n\n"
+            "📊 <b>বাইবিট লাইভ অ্যাকাউন্ট স্ট্যাটাস</b>\n\n"
+            f"💰 <b>বর্তমান ইকুইটি:</b> <code>${equity:,.2f} USDT</code>\n"
+            f"💼 <b>ওয়ালেট ব্যালেন্স:</b> <code>${wallet:,.2f} USDT</code>\n"
+            f"📈 <b>ফ্লোটিং লাভ/লস:</b> <code>{upnl:+,.2f} USDT</code>\n"
+            f"⛰️ <b>পিক ইকুইটি:</b> <code>${peak_equity:,.2f} USDT</code>\n"
+            f"📉 <b>পিক থেকে ড্রডাউন:</b> <code>{peak_dd_pct:.2f}% ({peak_dd:+,.2f} USDT)</code>\n"
+            f"📅 <b>আজকের মোট প্রফিট:</b> <code>{today_pnl:+,.2f} USDT</code> ({len(today_closed)}টি ট্রেড)\n"
+            f"⚡ <b>চলমান পজিশন:</b> <code>{len(open_pos)} টি</code>\n\n"
             "🛡️ <i>মোড: Path 1 Lockdown (BTC, ETH, SOL, SUI | ATR 1.5x)</i>"
         )
         send_telegram_reply(chat_id, status_msg, parse_mode="HTML")
@@ -205,12 +205,12 @@ def handle_message(message: dict):
         peak_dd = equity - peak_equity
         peak_dd_pct = (peak_dd / peak_equity) * 100
         bal_msg = (
-            "💰 <b>Bybit Wallet & Capital Summary</b>\n\n"
-            f"• <b>Total Equity:</b> <code>${equity:,.2f} USDT</code>\n"
-            f"• <b>Available Balance:</b> <code>${wallet:,.2f} USDT</code>\n"
-            f"• <b>Floating PnL:</b> <code>{upnl:+,.2f} USDT</code>\n"
-            f"• <b>Peak Equity:</b> <code>${peak_equity:,.2f} USDT</code>\n"
-            f"• <b>Drawdown from Peak:</b> <code>{peak_dd_pct:.2f}% ({peak_dd:+,.2f} USDT)</code>"
+            "💰 <b>বাইবিট ব্যালেন্স ও মূলধন বিবরণী</b>\n\n"
+            f"• <b>বর্তমান ইকুইটি:</b> <code>${equity:,.2f} USDT</code>\n"
+            f"• <b>উপলব্ধ ব্যালেন্স:</b> <code>${wallet:,.2f} USDT</code>\n"
+            f"• <b>ফ্লোটিং লাভ/লস:</b> <code>{upnl:+,.2f} USDT</code>\n"
+            f"• <b>সর্বোচ্চ ইকুইটি (পিক):</b> <code>${peak_equity:,.2f} USDT</code>\n"
+            f"• <b>পিক থেকে ড্রডাউন:</b> <code>{peak_dd_pct:.2f}% ({peak_dd:+,.2f} USDT)</code>"
         )
         send_telegram_reply(chat_id, bal_msg, parse_mode="HTML")
         return
@@ -220,13 +220,14 @@ def handle_message(message: dict):
         ctx = get_live_account_context()
         open_pos = ctx["open_positions"]
         if not open_pos:
-            send_telegram_reply(chat_id, "🟢 <b>বর্তমানে কোনো ওপেন পজিশন নেই।</b>\n\nবট ক্যাপিটাল ক্যাশে সুরক্ষিত রেখে পরবর্তী সেরা সেটআপ স্ক্যান করছে।", parse_mode="HTML")
+            send_telegram_reply(chat_id, "🟢 <b>বর্তমানে কোনো ওপেন পজিশন নেই।</b>\n\nবট মূলধন সুরক্ষিত রেখে পরবর্তী সেরা সেটআপ স্ক্যান করছে।", parse_mode="HTML")
             return
 
-        lines = ["🟢 <b>Active Open Positions:</b>\n"]
+        lines = ["🟢 <b>চলমান সক্রিয় পজিশন:</b>\n"]
         for p in open_pos:
             sym = p.get("symbol")
             side = p.get("side", "").upper()
+            side_bn = "বাই / লং (BUY)" if side in ("BUY", "LONG") else "সেল / শর্ট (SELL)"
             size = p.get("size")
             entry = p.get("entryPrice")
             mark = p.get("markPrice")
@@ -235,10 +236,10 @@ def handle_message(message: dict):
             sl = p.get("stopLoss")
             color = "🟢" if pnl >= 0 else "🔴"
             lines.append(
-                f"{color} <b>{sym}</b> ({side} {size})\n"
-                f"  • Entry: <code>${entry}</code> | Mark: <code>${mark}</code>\n"
-                f"  • uPnL: <code>{pnl:+,.2f} USDT</code>\n"
-                f"  • TP: <code>${tp}</code> | SL: <code>${sl}</code>\n"
+                f"{color} <b>{sym}</b> ({side_bn} {size})\n"
+                f"  • এন্ট্রি: <code>${entry}</code> | বর্তমান প্রাইজ: <code>${mark}</code>\n"
+                f"  • রানিং লাভ/লস: <code>{pnl:+,.2f} USDT</code>\n"
+                f"  • টার্গেট (TP): <code>${tp}</code> | স্টপ লস (SL): <code>${sl}</code>\n"
             )
         send_telegram_reply(chat_id, "\n".join(lines), parse_mode="HTML")
         return
@@ -251,13 +252,14 @@ def handle_message(message: dict):
             send_telegram_reply(chat_id, "ℹ️ কোনো সাম্প্রতিক ক্লোজড ট্রেড পাওয়া যায়নি।", parse_mode="HTML")
             return
 
-        lines = ["📋 <b>সাম্প্রতিক ক্লোজড ট্রেড হিস্ট্রি:</b>\n"]
+        lines = ["📋 <b>সাম্প্রতিক বন্ধ হওয়া ট্রেডসমূহ:</b>\n"]
         for t in recent[:8]:
             sym = t.get("symbol")
             side = t.get("side", "").upper()
+            side_bn = "বাই" if side in ("BUY", "LONG") else "সেল"
             pnl = float(t.get("closedPnl", 0))
-            icon = "✅" if pnl >= 0 else "❌"
-            lines.append(f"{icon} <b>{sym}</b> ({side}): <code>{pnl:+,.2f} USDT</code>")
+            icon = "✅ লাভ" if pnl >= 0 else "❌ লস"
+            lines.append(f"{icon} <b>{sym}</b> ({side_bn}): <code>{pnl:+,.2f} USDT</code>")
         send_telegram_reply(chat_id, "\n".join(lines), parse_mode="HTML")
         return
 
