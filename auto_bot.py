@@ -124,6 +124,7 @@ class AutonomousTradingBot:
 
         # Cache instrument specifications
         self.instrument_specs = {}
+        self._cooldown_alerted_ts = None
         for s in self.symbols:
             try:
                 self.instrument_specs[s] = self.broker.get_instrument_info(s)
@@ -162,6 +163,64 @@ class AutonomousTradingBot:
                     self.logger.info(f"[+] {symbol} SHORT is up {profit_pct:.2f}% (>= 1.5%). Moving SL to Breakeven @ {entry}...")
                     if not self.dry_run:
                         self.broker.set_breakeven_or_trailing(symbol, stop_loss=entry)
+
+    def check_consecutive_loss_cooldown(self, max_consecutive_losses: int = 2, cooldown_hours: float = 2.0) -> tuple[bool, str]:
+        """Checks if the bot is in a mandatory cooldown after consecutive losing trades.
+        
+        Rule: If last `max_consecutive_losses` closed trades both ended in loss,
+        bot must rest for `cooldown_hours` (2 hours) from the timestamp of the last loss.
+        """
+        try:
+            res = self.broker.session.get_closed_pnl(category="linear", limit=10)
+            if res.get("retCode") != 0 or not res.get("result", {}).get("list"):
+                return False, ""
+                
+            trades = res["result"]["list"]
+            if len(trades) < max_consecutive_losses:
+                return False, ""
+
+            consecutive_losses = 0
+            latest_loss_time = None
+            
+            for t in trades[:max_consecutive_losses]:
+                pnl = float(t.get("closedPnl", 0.0))
+                # Consider trades with PnL < -0.50 as real losses
+                if pnl < -0.50:
+                    consecutive_losses += 1
+                    if latest_loss_time is None:
+                        latest_loss_time = int(t.get("updatedTime", 0)) / 1000.0
+                else:
+                    break
+                    
+            if consecutive_losses >= max_consecutive_losses and latest_loss_time:
+                cooldown_seconds = cooldown_hours * 3600.0
+                time_since_loss = time.time() - latest_loss_time
+                if time_since_loss < cooldown_seconds:
+                    rem_sec = cooldown_seconds - time_since_loss
+                    rem_min = int(rem_sec // 60)
+                    rem_s = int(rem_sec % 60)
+                    
+                    # Notify Telegram once per cooldown event
+                    if not getattr(self, "_cooldown_alerted_ts", None) or self._cooldown_alerted_ts != latest_loss_time:
+                        try:
+                            import telegram_reporter
+                            msg = (
+                                f"🛑 <b>[রিস্ক গার্ড — ২ ঘণ্টার কুলডাউন সক্রিয়]</b>\n\n"
+                                f"⚠️ পরপর ২টি ট্রেড স্টপ লসে বন্ধ হওয়ায় ক্যাপিটাল সুরক্ষিত রাখতে রোবট পরবর্তী <b>২ ঘণ্টার জন্য নতুন ট্রেড নেওয়া বন্ধ রাখল</b>।\n\n"
+                                f"⏱️ <b>অবশিষ্ট সময়:</b> প্রায় {rem_min} মিনিট\n"
+                                f"মার্কেট শান্ত হওয়ার পর স্বয়ংক্রিয়ভাবে আবার ট্রেড স্ক্যানিং শুরু হবে।"
+                            )
+                            telegram_reporter.send_message(msg)
+                            self._cooldown_alerted_ts = latest_loss_time
+                        except Exception:
+                            pass
+                            
+                    return True, f"CONSECUTIVE LOSS COOLDOWN ACTIVE: {consecutive_losses} losses in a row. Resting for {cooldown_hours:.1f}h. Remaining: {rem_min}m {rem_s}s."
+                    
+            return False, ""
+        except Exception as e:
+            self.logger.warning(f"Error checking consecutive loss cooldown: {e}")
+            return False, ""
 
     def execute_cycle(self):
         """Executes a single end-to-end trading loop cycle."""
@@ -203,6 +262,12 @@ class AutonomousTradingBot:
         slots_available = self.risk_gate.max_open_positions - len(active_symbols)
         if slots_available <= 0:
             self.logger.info(f"[i] Max positions limit reached ({len(active_symbols)}/{self.risk_gate.max_open_positions}). Skipping new setups.")
+            return
+
+        # 4b. Check Consecutive Loss Cooldown (Rest for 2 hours if 2 consecutive trades hit stop loss)
+        in_cooldown, cooldown_msg = self.check_consecutive_loss_cooldown(max_consecutive_losses=2, cooldown_hours=2.0)
+        if in_cooldown:
+            self.logger.warning(f"[!] {cooldown_msg} Skipping new setups.")
             return
 
         self.logger.info(f"[*] Open slots available: {slots_available} of {self.risk_gate.max_open_positions} max positions. Scanning symbols for Best Setups...")

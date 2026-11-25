@@ -8,6 +8,8 @@ Records every trade execution, result, and hourly equity snapshot into:
 
 import os
 import sqlite3
+import json
+import csv
 from datetime import datetime, timezone
 import pandas as pd
 from dotenv import load_dotenv
@@ -22,6 +24,7 @@ except ImportError:
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "data", "journal.db")
 CSV_PATH = os.path.join(os.path.dirname(__file__), "data", "trading_journal.csv")
+AI_PREDICTIONS_CSV_PATH = os.path.join(os.path.dirname(__file__), "data", "ai_advisor_predictions.csv")
 
 
 def _get_database_url() -> str:
@@ -78,6 +81,24 @@ def init_journal_db():
             daily_drawdown_pct DOUBLE PRECISION NOT NULL,
             open_positions_count INTEGER NOT NULL,
             notes TEXT
+        )
+    """)
+    cursor.execute(f"""
+        CREATE TABLE IF NOT EXISTS ai_advisor_predictions (
+            id {id_col},
+            timestamp TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            side TEXT NOT NULL,
+            entry_price DOUBLE PRECISION NOT NULL,
+            current_price DOUBLE PRECISION NOT NULL,
+            cur_r DOUBLE PRECISION NOT NULL,
+            action_id INTEGER NOT NULL,
+            action_name TEXT NOT NULL,
+            action_short TEXT NOT NULL,
+            confidence DOUBLE PRECISION NOT NULL,
+            rationale TEXT,
+            inference_mode TEXT NOT NULL,
+            features_json TEXT
         )
     """)
     conn.commit()
@@ -209,6 +230,84 @@ def get_latest_snapshot() -> dict:
         row = cursor.fetchone()
     conn.close()
     return dict(row) if row else {}
+
+
+def log_ai_prediction(pred: dict):
+    """Persists an AI Advisor prediction to SQLite/PostgreSQL and appends to CSV."""
+    try:
+        init_journal_db()
+        conn = _get_connection()
+        cursor = conn.cursor()
+        p = _ph()
+        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        
+        symbol = str(pred.get("symbol", ""))
+        side = str(pred.get("side", ""))
+        entry_price = float(pred.get("entry_price", 0.0))
+        current_price = float(pred.get("current_price", 0.0))
+        cur_r = float(pred.get("cur_r", 0.0))
+        action_id = int(pred.get("action_id", 0))
+        action_name = str(pred.get("action_name", ""))
+        action_short = str(pred.get("action_short", ""))
+        confidence = float(pred.get("confidence", 0.0))
+        rationale = str(pred.get("rationale", ""))
+        inference_mode = str(pred.get("inference_mode", "heuristic_fallback"))
+        features_json = json.dumps(pred.get("features", {})) if "features" in pred else ""
+
+        cursor.execute(
+            f"""
+            INSERT INTO ai_advisor_predictions (
+                timestamp, symbol, side, entry_price, current_price,
+                cur_r, action_id, action_name, action_short, confidence,
+                rationale, inference_mode, features_json
+            ) VALUES ({p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, {p})
+            """,
+            (
+                now_str, symbol, side, entry_price, current_price,
+                cur_r, action_id, action_name, action_short, confidence,
+                rationale, inference_mode, features_json
+            )
+        )
+        conn.commit()
+        conn.close()
+
+        # Append to durable CSV
+        os.makedirs(os.path.dirname(AI_PREDICTIONS_CSV_PATH), exist_ok=True)
+        file_exists = os.path.exists(AI_PREDICTIONS_CSV_PATH)
+        with open(AI_PREDICTIONS_CSV_PATH, "a", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            if not file_exists:
+                writer.writerow([
+                    "Timestamp_UTC", "Symbol", "Side", "Entry_Price", "Current_Price",
+                    "Cur_R", "Action_ID", "Action_Name", "Action_Short", "Confidence_Pct",
+                    "Rationale", "Inference_Mode"
+                ])
+            writer.writerow([
+                now_str, symbol, side, f"{entry_price:.4f}", f"{current_price:.4f}",
+                f"{cur_r:.2f}", action_id, action_name, action_short, f"{confidence:.1f}",
+                rationale, inference_mode
+            ])
+    except Exception as e:
+        # Non-blocking failure guarantee
+        print(f"[!] Warning: Failed to log AI prediction: {e}")
+
+
+def get_recent_ai_predictions(limit: int = 50) -> list:
+    """Returns recent AI predictions from database."""
+    init_journal_db()
+    conn = _get_connection()
+    p = _ph()
+    if _is_postgres():
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cursor.execute(f"SELECT * FROM ai_advisor_predictions ORDER BY id DESC LIMIT {p}", (limit,))
+        rows = [dict(r) for r in cursor.fetchall()]
+    else:
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute(f"SELECT * FROM ai_advisor_predictions ORDER BY id DESC LIMIT {p}", (limit,))
+        rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return rows
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ import sys
 import json
 import csv
 import io
+import time
 import urllib.request
 import urllib.parse
 import hashlib
@@ -46,28 +47,110 @@ app = FastAPI(title="Bybit Trading Bot Live Dashboard", docs_url=None, redoc_url
 # SECURE PASSWORD AUTHENTICATION CONFIGURATION
 # ---------------------------------------------------------------------------
 DASHBOARD_USERNAME = os.getenv("DASHBOARD_USERNAME", "admin").strip()
-DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "bybit2026").strip()
-AUTH_SALT = os.getenv("AUTH_SALT", "bybit_terminal_salt_2026").strip()
+DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "").strip()
+AUTH_SECRET = os.getenv("AUTH_SECRET", os.getenv("AUTH_SALT", "bybit_terminal_auth_secret_key_2026")).strip()
+SESSION_MAX_AGE_SECONDS = 7 * 24 * 3600  # 7 days
+
+# Login rate limiting: Max 5 failed attempts per 5-minute sliding window per IP
+LOGIN_RATE_LIMIT_MAX_ATTEMPTS = 5
+LOGIN_RATE_LIMIT_WINDOW_SECONDS = 300
+_login_failed_attempts = defaultdict(list)
 
 
-def _get_auth_token() -> str:
-    """Generates deterministic secure HMAC token for valid session cookie."""
-    msg = f"{DASHBOARD_USERNAME}:{DASHBOARD_PASSWORD}:{AUTH_SALT}"
-    return hashlib.sha256(msg.encode("utf-8")).hexdigest()
+def create_session_token(username: str) -> str:
+    """Generates a cryptographically signed session token with embedded timestamp and expiration."""
+    now_ts = int(time.time())
+    exp_ts = now_ts + SESSION_MAX_AGE_SECONDS
+    payload = f"{username}:{now_ts}:{exp_ts}"
+    signature = hmac.new(
+        AUTH_SECRET.encode("utf-8"),
+        f"{payload}:{DASHBOARD_PASSWORD}".encode("utf-8"),
+        hashlib.sha256
+    ).hexdigest()
+    return f"{payload}:{signature}"
+
+
+def verify_session_token(token: str) -> tuple[bool, str]:
+    """Validates session token signature, structure, and expiration."""
+    if not token or not DASHBOARD_PASSWORD:
+        return False, "Unconfigured password or missing token"
+    parts = token.split(":")
+    if len(parts) != 4:
+        # Legacy static hash support for smooth migration
+        legacy_expected = hashlib.sha256(f"{DASHBOARD_USERNAME}:{DASHBOARD_PASSWORD}:{AUTH_SECRET}".encode("utf-8")).hexdigest()
+        if hmac.compare_digest(token, legacy_expected):
+            return True, DASHBOARD_USERNAME
+        return False, "Malformed token"
+    
+    username, issued_str, exp_str, sig = parts
+    try:
+        exp_ts = int(exp_str)
+        now_ts = int(time.time())
+        if now_ts > exp_ts:
+            return False, "Session expired"
+        
+        expected_sig = hmac.new(
+            AUTH_SECRET.encode("utf-8"),
+            f"{username}:{issued_str}:{exp_str}:{DASHBOARD_PASSWORD}".encode("utf-8"),
+            hashlib.sha256
+        ).hexdigest()
+        
+        if not hmac.compare_digest(sig, expected_sig):
+            return False, "Invalid signature"
+            
+        if username != DASHBOARD_USERNAME:
+            return False, "Invalid user"
+            
+        return True, username
+    except Exception as e:
+        return False, f"Verification error: {e}"
+
+
+def _get_client_ip(request: Request) -> str:
+    """Extracts client real IP, accounting for reverse proxies (Render, Cloudflare, etc.)."""
+    forwarded_for = request.headers.get("x-forwarded-for")
+    if forwarded_for:
+        return forwarded_for.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _is_rate_limited(ip: str) -> bool:
+    """Checks if IP has exceeded failed login attempt threshold in sliding window."""
+    now = time.time()
+    cutoff = now - LOGIN_RATE_LIMIT_WINDOW_SECONDS
+    _login_failed_attempts[ip] = [t for t in _login_failed_attempts[ip] if t > cutoff]
+    return len(_login_failed_attempts[ip]) >= LOGIN_RATE_LIMIT_MAX_ATTEMPTS
+
+
+def _record_failed_attempt(ip: str):
+    """Records a failed login attempt timestamp for the IP."""
+    now = time.time()
+    _login_failed_attempts[ip].append(now)
+
+
+def _reset_failed_attempts(ip: str):
+    """Clears failed attempts on successful login."""
+    _login_failed_attempts.pop(ip, None)
 
 
 def _is_authenticated(request: Request) -> bool:
     """Validates session cookie, Bearer token, or HTTP Basic authentication."""
+    if not DASHBOARD_PASSWORD:
+        return False
+
     # 1. Check Session Cookie
     cookie_token = request.cookies.get("bybit_session")
-    if cookie_token and hmac.compare_digest(cookie_token, _get_auth_token()):
-        return True
+    if cookie_token:
+        valid, _ = verify_session_token(cookie_token)
+        if valid:
+            return True
 
     # 2. Check Authorization Header (Bearer or Basic)
     auth_header = request.headers.get("Authorization", "").strip()
     if auth_header.startswith("Bearer "):
         token = auth_header[7:].strip()
-        if hmac.compare_digest(token, _get_auth_token()) or (DASHBOARD_PASSWORD and hmac.compare_digest(token, DASHBOARD_PASSWORD)):
+        valid, _ = verify_session_token(token)
+        if valid or hmac.compare_digest(token, DASHBOARD_PASSWORD):
             return True
     elif auth_header.startswith("Basic "):
         import base64
@@ -75,7 +158,7 @@ def _is_authenticated(request: Request) -> bool:
             decoded = base64.b64decode(auth_header[6:].strip()).decode("utf-8")
             if ":" in decoded:
                 u, p = decoded.split(":", 1)
-                if (u == DASHBOARD_USERNAME or not u) and p == DASHBOARD_PASSWORD:
+                if (u == DASHBOARD_USERNAME or not u) and hmac.compare_digest(p, DASHBOARD_PASSWORD):
                     return True
         except Exception:
             pass
@@ -269,7 +352,12 @@ def login_get(request: Request):
 
 @app.post("/login", response_class=HTMLResponse)
 async def login_post(request: Request):
-    """Handles authentication submission, setting secure cookie on success."""
+    """Handles authentication submission, setting secure cookie on success with rate limiting."""
+    client_ip = _get_client_ip(request)
+    if _is_rate_limited(client_ip):
+        err = '<div class="error-box">🚨 Too many failed login attempts. Please wait 5 minutes before trying again.</div>'
+        return HTMLResponse(content=LOGIN_HTML.replace("{error_html}", err), status_code=429)
+
     username = ""
     password = ""
     try:
@@ -291,23 +379,33 @@ async def login_post(request: Request):
     except Exception:
         pass
 
-    user_ok = (username == DASHBOARD_USERNAME) or (not username and password == DASHBOARD_PASSWORD)
-    pass_ok = (password == DASHBOARD_PASSWORD)
+    user_ok = (username == DASHBOARD_USERNAME) or (not username and DASHBOARD_PASSWORD and hmac.compare_digest(password, DASHBOARD_PASSWORD))
+    pass_ok = bool(DASHBOARD_PASSWORD) and hmac.compare_digest(password, DASHBOARD_PASSWORD)
 
     if user_ok and pass_ok:
-        token = _get_auth_token()
+        _reset_failed_attempts(client_ip)
+        token = create_session_token(username or DASHBOARD_USERNAME)
+        is_https = (
+            request.headers.get("x-forwarded-proto", "").lower() == "https"
+            or request.url.scheme == "https"
+            or bool(os.getenv("RENDER"))
+            or os.getenv("ENVIRONMENT") == "production"
+        )
         resp = RedirectResponse(url="/", status_code=303)
         resp.set_cookie(
             key="bybit_session",
             value=token,
-            max_age=2592000,  # 30 days
+            max_age=SESSION_MAX_AGE_SECONDS,
             httponly=True,
+            secure=is_https,
             samesite="lax",
             path="/"
         )
         return resp
 
-    err = '<div class="error-box">⚠️ Invalid username or password. Please try again.</div>'
+    _record_failed_attempt(client_ip)
+    attempts_left = max(0, LOGIN_RATE_LIMIT_MAX_ATTEMPTS - len(_login_failed_attempts[client_ip]))
+    err = f'<div class="error-box">⚠️ Invalid username or password. ({attempts_left} attempts remaining before temporary lockout)</div>'
     return HTMLResponse(content=LOGIN_HTML.replace("{error_html}", err), status_code=401)
 
 
@@ -596,6 +694,37 @@ def download_daily_ledger():
 
     csv_content = output.getvalue()
     filename = f"bybit_daily_ledger_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
+
+@app.get("/download-ai-predictions")
+def download_ai_predictions():
+    """Direct one-click download of all AI Trade Advisor predictions as CSV."""
+    import journal
+    predictions = journal.get_recent_ai_predictions(limit=1000)
+    
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "ID", "Timestamp_UTC", "Symbol", "Side", "Entry_Price", "Current_Price",
+        "Cur_R", "Action_ID", "Action_Name", "Action_Short", "Confidence_Pct",
+        "Rationale", "Inference_Mode"
+    ])
+    for p in predictions:
+        writer.writerow([
+            p.get("id"), p.get("timestamp"), p.get("symbol"), p.get("side"),
+            f"{float(p.get('entry_price', 0)):.4f}", f"{float(p.get('current_price', 0)):.4f}",
+            f"{float(p.get('cur_r', 0)):.2f}", p.get("action_id"), p.get("action_name"),
+            p.get("action_short"), f"{float(p.get('confidence', 0)):.1f}",
+            p.get("rationale"), p.get("inference_mode")
+        ])
+    
+    csv_content = output.getvalue()
+    filename = f"bybit_ai_predictions_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.csv"
     return Response(
         content=csv_content,
         media_type="text/csv",

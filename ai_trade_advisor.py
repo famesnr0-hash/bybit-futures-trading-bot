@@ -157,8 +157,10 @@ def evaluate_open_position(symbol: str, side_str: str, entry_price: float, curre
         probs = model.predict_proba(sample)[0]
         action_id = int(np.argmax(probs))
         confidence = float(probs[action_id]) * 100
+        inference_mode = "xgboost"
     else:
         # High precision heuristic fallback mirroring the model's rules
+        inference_mode = "heuristic_fallback"
         if cur_r >= 1.2 and features["upper_wick_ratio"] > 0.4:
             action_id = 2  # TAKE_PARTIAL
             confidence = 76.0
@@ -197,10 +199,20 @@ def evaluate_open_position(symbol: str, side_str: str, entry_price: float, curre
         "confidence": confidence,
         "rationale": rationale,
         "timestamp": time.time(),
+        "inference_mode": inference_mode,
+        "features": features,
     }
     
-    # Store latest advice
+    # Store latest advice in memory
     _last_advice[symbol] = result
+
+    # Persist prediction to durable storage (SQLite/PostgreSQL + CSV)
+    try:
+        import journal
+        journal.log_ai_prediction(result)
+    except Exception as log_ex:
+        logger.warning(f"Failed to persist AI prediction: {log_ex}")
+
     return result
 
 
