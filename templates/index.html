@@ -461,6 +461,9 @@
             <button class="btn-drawer-toggle" onclick="toggleDrawer()">
                 <span>◨ Stats & Journal</span>
             </button>
+            <a href="/logout" class="btn-drawer-toggle" style="text-decoration:none; display:inline-flex; align-items:center; color:#9aa0a6; border-color:#2a2e39;" title="Sign Out">
+                <span>🔒 Logout</span>
+            </a>
         </div>
     </header>
 
@@ -562,18 +565,10 @@
             <div class="sidebar-bottom-panel">
                 <div style="font-size:11.5px; font-weight:800; color:#f0f3fa; margin-bottom:2px; display:flex; justify-content:space-between; align-items:center;">
                     <span>💼 Position & Signal</span>
-                    <span id="active_side_badge" class="pos-badge pos-buy">RUNNING</span>
+                    __ACTIVE_SIDE_BADGE__
                 </div>
                 <div id="active_pos_details_content">
-                    <div class="panel-row"><span class="panel-lbl">Symbol</span><span class="panel-val" id="sb_sym">BTCUSDT</span></div>
-                    <div class="panel-row"><span class="panel-lbl">Entry Price</span><span class="panel-val" id="sb_entry">$60,158.40</span></div>
-                    <div class="panel-row"><span class="panel-lbl">Mark Price</span><span class="panel-val" id="sb_mark">$60,118.60</span></div>
-                    <div class="panel-row"><span class="panel-lbl">Take Profit</span><span class="panel-val" style="color:#089981;" id="sb_tp">$61,283.00</span></div>
-                    <div class="panel-row"><span class="panel-lbl">Stop Loss</span><span class="panel-val" style="color:#f23645;" id="sb_sl">$59,384.90</span></div>
-                    <div class="panel-row" style="margin-top:2px; padding-top:4px; border-top:1px solid #2a2e39;">
-                        <span class="panel-lbl">Unrealized PnL</span>
-                        <span class="panel-val" id="sb_upnl" style="font-size:13px; font-weight:800; color:__UPNL_COLOR__;">__UPNL__ USDT</span>
-                    </div>
+                    __ACTIVE_POS_HTML__
                 </div>
                 <div style="display:flex; gap:4px; margin-top:4px;">
                     <a href="/download-journal" class="btn-action" style="flex:1;">📥 Trades CSV</a>

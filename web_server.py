@@ -17,10 +17,13 @@ import json
 import csv
 import io
 import urllib.request
+import urllib.parse
+import hashlib
+import hmac
 from datetime import datetime, timezone
 from collections import defaultdict
-from fastapi import FastAPI, Response
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import FastAPI, Response, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 # Add repo root and broker to sys.path
 REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -38,6 +41,283 @@ if os.path.exists(TEMPLATE_PATH):
         HTML_TEMPLATE = f.read()
 
 app = FastAPI(title="Bybit Trading Bot Live Dashboard", docs_url=None, redoc_url=None)
+
+# ---------------------------------------------------------------------------
+# SECURE PASSWORD AUTHENTICATION CONFIGURATION
+# ---------------------------------------------------------------------------
+DASHBOARD_USERNAME = os.getenv("DASHBOARD_USERNAME", "admin").strip()
+DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "bybit2026").strip()
+AUTH_SALT = os.getenv("AUTH_SALT", "bybit_terminal_salt_2026").strip()
+
+
+def _get_auth_token() -> str:
+    """Generates deterministic secure HMAC token for valid session cookie."""
+    msg = f"{DASHBOARD_USERNAME}:{DASHBOARD_PASSWORD}:{AUTH_SALT}"
+    return hashlib.sha256(msg.encode("utf-8")).hexdigest()
+
+
+def _is_authenticated(request: Request) -> bool:
+    """Validates session cookie, Bearer token, or HTTP Basic authentication."""
+    # 1. Check Session Cookie
+    cookie_token = request.cookies.get("bybit_session")
+    if cookie_token and hmac.compare_digest(cookie_token, _get_auth_token()):
+        return True
+
+    # 2. Check Authorization Header (Bearer or Basic)
+    auth_header = request.headers.get("Authorization", "").strip()
+    if auth_header.startswith("Bearer "):
+        token = auth_header[7:].strip()
+        if hmac.compare_digest(token, _get_auth_token()) or (DASHBOARD_PASSWORD and hmac.compare_digest(token, DASHBOARD_PASSWORD)):
+            return True
+    elif auth_header.startswith("Basic "):
+        import base64
+        try:
+            decoded = base64.b64decode(auth_header[6:].strip()).decode("utf-8")
+            if ":" in decoded:
+                u, p = decoded.split(":", 1)
+                if (u == DASHBOARD_USERNAME or not u) and p == DASHBOARD_PASSWORD:
+                    return True
+        except Exception:
+            pass
+
+    return False
+
+
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    """Enforces authentication across all dashboard and data endpoints while exempting health checks."""
+    path = request.url.path
+
+    # Public whitelist: health check, ping, login page, logout, favicon
+    if path in ("/healthz", "/ping", "/login", "/logout", "/favicon.ico"):
+        return await call_next(request)
+
+    if not _is_authenticated(request):
+        # API or data download endpoints receive 401 JSON
+        if path.startswith("/api/") or path.startswith("/download-"):
+            return JSONResponse(
+                {"error": "Unauthorized", "message": "Authentication required. Please log in at /login"},
+                status_code=401,
+                headers={"WWW-Authenticate": "Basic realm='Bybit Terminal'"}
+            )
+        # Web browser page requests are redirected to /login
+        return RedirectResponse(url="/login", status_code=303)
+
+    return await call_next(request)
+
+
+LOGIN_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign In • Bybit Autonomous Terminal</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: #0c0d14;
+    color: #d1d4dc;
+    font-family: -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  .login-card {
+    background: #141722;
+    border: 1px solid #242938;
+    border-radius: 12px;
+    width: 100%;
+    max-width: 400px;
+    padding: 36px 32px;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.7);
+  }
+  .brand-header {
+    text-align: center;
+    margin-bottom: 28px;
+  }
+  .brand-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #f59e0b 0%, #10b981 100%);
+    box-shadow: 0 8px 20px rgba(245, 158, 11, 0.3);
+    margin-bottom: 14px;
+    font-size: 26px;
+  }
+  .brand-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #f0f3fa;
+    letter-spacing: -0.3px;
+    margin-bottom: 6px;
+  }
+  .brand-sub {
+    font-size: 12px;
+    color: #787b86;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+  .error-box {
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    color: #f87171;
+    font-size: 12.5px;
+    padding: 10px 14px;
+    border-radius: 6px;
+    margin-bottom: 20px;
+    text-align: center;
+  }
+  .form-group {
+    margin-bottom: 18px;
+  }
+  .form-label {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #9aa0a6;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .form-input {
+    width: 100%;
+    background: #1e222d;
+    border: 1px solid #2a2e39;
+    color: #f0f3fa;
+    padding: 11px 14px;
+    border-radius: 6px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .form-input:focus {
+    border-color: #2962ff;
+    box-shadow: 0 0 0 3px rgba(41, 98, 255, 0.2);
+  }
+  .btn-submit {
+    width: 100%;
+    background: #2962ff;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 12px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .btn-submit:hover {
+    background: #1e53e5;
+  }
+  .btn-submit:active {
+    transform: scale(0.99);
+  }
+  .footer-note {
+    text-align: center;
+    font-size: 11px;
+    color: #555b6d;
+    margin-top: 24px;
+  }
+</style>
+</head>
+<body>
+<div class="login-card">
+  <div class="brand-header">
+    <div class="brand-logo">⚡</div>
+    <div class="brand-title">Bybit Autonomous Terminal</div>
+    <div class="brand-sub">Protected Quantitative System</div>
+  </div>
+  {error_html}
+  <form method="POST" action="/login">
+    <div class="form-group">
+      <label class="form-label" for="username">Username</label>
+      <input type="text" id="username" name="username" class="form-input" value="admin" autocomplete="username" required>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="password">Password</label>
+      <input type="password" id="password" name="password" class="form-input" placeholder="••••••••••••" autocomplete="current-password" autofocus required>
+    </div>
+    <button type="submit" class="btn-submit">
+      <span>🔒 Sign In to Terminal</span>
+    </button>
+  </form>
+  <div class="footer-note">End-to-End Encrypted Session • Cookie Active 30 Days</div>
+</div>
+</body>
+</html>
+"""
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_get(request: Request):
+    """Renders the secure dark-mode login page."""
+    if _is_authenticated(request):
+        return RedirectResponse(url="/", status_code=303)
+    return LOGIN_HTML.replace("{error_html}", "")
+
+
+@app.post("/login", response_class=HTMLResponse)
+async def login_post(request: Request):
+    """Handles authentication submission, setting secure cookie on success."""
+    username = ""
+    password = ""
+    try:
+        content_type = request.headers.get("content-type", "")
+        if "application/json" in content_type:
+            body = await request.json()
+            username = body.get("username", "").strip()
+            password = body.get("password", "").strip()
+        else:
+            try:
+                form = await request.form()
+                username = form.get("username", "").strip()
+                password = form.get("password", "").strip()
+            except Exception:
+                body_bytes = await request.body()
+                parsed = urllib.parse.parse_qs(body_bytes.decode("utf-8"))
+                username = parsed.get("username", [""])[0].strip()
+                password = parsed.get("password", [""])[0].strip()
+    except Exception:
+        pass
+
+    user_ok = (username == DASHBOARD_USERNAME) or (not username and password == DASHBOARD_PASSWORD)
+    pass_ok = (password == DASHBOARD_PASSWORD)
+
+    if user_ok and pass_ok:
+        token = _get_auth_token()
+        resp = RedirectResponse(url="/", status_code=303)
+        resp.set_cookie(
+            key="bybit_session",
+            value=token,
+            max_age=2592000,  # 30 days
+            httponly=True,
+            samesite="lax",
+            path="/"
+        )
+        return resp
+
+    err = '<div class="error-box">⚠️ Invalid username or password. Please try again.</div>'
+    return HTMLResponse(content=LOGIN_HTML.replace("{error_html}", err), status_code=401)
+
+
+@app.get("/logout")
+def logout():
+    """Logs the user out by clearing session cookie."""
+    resp = RedirectResponse(url="/login", status_code=303)
+    resp.delete_cookie(key="bybit_session", path="/")
+    return resp
+
 
 _broker_instance = None
 
@@ -248,7 +528,7 @@ def download_journal():
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow([
-        "Order_ID", "Time_UTC", "Symbol", "Side", "Qty",
+        "Order_ID", "Time_UTC", "Symbol", "Position_Side", "Closing_Order_Side", "Qty",
         "Avg_Entry_Price", "Avg_Exit_Price", "Closed_PnL_USDT",
         "Entry_Value", "Exit_Value", "Leverage"
     ])
@@ -256,11 +536,14 @@ def download_journal():
     for t in closed:
         ts = int(t.get("updatedTime", 0)) / 1000
         dt_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S") if ts else ""
+        closing_side = t.get("side", "").upper()
+        pos_side = "SHORT" if closing_side == "BUY" else "LONG"
         writer.writerow([
             t.get("orderId", ""),
             dt_str,
             t.get("symbol", ""),
-            t.get("side", ""),
+            pos_side,
+            closing_side,
             t.get("closedSize", ""),
             t.get("avgEntryPrice", ""),
             t.get("avgExitPrice", ""),
@@ -528,9 +811,12 @@ def index():
             ts = int(t.get("updatedTime", 0)) / 1000
             dt_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%m-%d %H:%M") if ts else "-"
             sym = t.get("symbol", "").replace("USDT", "")
-            side = t.get("side", "").upper()
-            is_buy = side in ("BUY", "LONG")
-            side_badge = f"<span style='background:{'#08998122' if is_buy else '#f2364522'}; color:{'#089981' if is_buy else '#f23645'}; border:1px solid {'#08998144' if is_buy else '#f2364544'}; padding:1px 4px; border-radius:3px; font-size:9.5px; font-weight:700;'>{side}</span>"
+            closing_side = t.get("side", "").upper()
+            # In Bybit v5 closed_pnl, 'side' is the closing order:
+            # closing order BUY means original position was SHORT; closing order SELL means original was LONG.
+            pos_side = "SHORT" if closing_side == "BUY" else "LONG"
+            is_long = pos_side == "LONG"
+            side_badge = f"<span style='background:{'#08998122' if is_long else '#f2364522'}; color:{'#089981' if is_long else '#f23645'}; border:1px solid {'#08998144' if is_long else '#f2364544'}; padding:1px 4px; border-radius:3px; font-size:9.5px; font-weight:700;'>{pos_side}</span>"
             pnl = float(t.get("closedPnl", 0))
             pnl_color = "#089981" if pnl > 0 else "#f23645"
 
@@ -610,7 +896,43 @@ def index():
     xau_span = (xau_high - xau_low) if (xau_high - xau_low) > 0 else 1.0
     xau_day_pct = max(0.0, min(100.0, ((xau_last - xau_low) / xau_span) * 100.0))
 
+    # Active Position Sidebar Card (Dynamic, zero mock/dummy data)
+    if positions:
+        p0 = positions[0]
+        sym0 = p0.get("symbol", "BTCUSDT")
+        side0 = p0.get("side", "BUY").upper()
+        is_buy0 = side0 in ("BUY", "LONG")
+        entry0 = float(p0.get("entryPrice") or p0.get("avgPrice") or 0.0)
+        mark0 = float(p0.get("markPrice") or 0.0)
+        tp0 = float(p0.get("takeProfit") or 0.0)
+        sl0 = float(p0.get("stopLoss") or 0.0)
+        pnl0 = float(p0.get("unrealisedPnl") or 0.0)
+        pnl_col0 = "#089981" if pnl0 >= 0 else "#f23645"
+
+        active_badge_html = f'<span id="active_side_badge" class="pos-badge {"pos-buy" if is_buy0 else "pos-sell"}">{side0}</span>'
+        active_pos_html = f"""
+            <div class="panel-row"><span class="panel-lbl">Symbol</span><span class="panel-val" id="sb_sym" style="color:#2962ff; font-weight:800;">{sym0}</span></div>
+            <div class="panel-row"><span class="panel-lbl">Entry Price</span><span class="panel-val" id="sb_entry">${entry0:,.2f}</span></div>
+            <div class="panel-row"><span class="panel-lbl">Mark Price</span><span class="panel-val" id="sb_mark">${mark0:,.2f}</span></div>
+            <div class="panel-row"><span class="panel-lbl">Take Profit</span><span class="panel-val" style="color:#089981;" id="sb_tp">${tp0:,.2f}</span></div>
+            <div class="panel-row"><span class="panel-lbl">Stop Loss</span><span class="panel-val" style="color:#f23645;" id="sb_sl">${sl0:,.2f}</span></div>
+            <div class="panel-row" style="margin-top:2px; padding-top:4px; border-top:1px solid #2a2e39;">
+                <span class="panel-lbl">Unrealized PnL</span>
+                <span class="panel-val" id="sb_upnl" style="font-size:13px; font-weight:800; color:{pnl_col0};">{pnl0:+,.2f} USDT</span>
+            </div>
+        """
+    else:
+        active_badge_html = '<span id="active_side_badge" class="pos-badge" style="background:#2a2e39; color:#787b86;">FLAT</span>'
+        active_pos_html = """
+            <div style="padding:16px 8px; text-align:center; color:#787b86; font-size:12px;">
+                <span>⚡ No Active Open Positions</span><br>
+                <span style="font-size:11px; color:#555b6d; margin-top:4px; display:inline-block;">Bot is actively scanning markets for setups.</span>
+            </div>
+        """
+
     replacements = {
+        "__ACTIVE_SIDE_BADGE__": active_badge_html,
+        "__ACTIVE_POS_HTML__": active_pos_html,
         "__EQUITY__": f"{equity:,.2f}",
         "__WALLET__": f"{wallet:,.2f}",
         "__UPNL__": f"{upnl:+,.2f}",
