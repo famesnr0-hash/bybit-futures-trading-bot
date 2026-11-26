@@ -23,13 +23,15 @@ logger = logging.getLogger("BybitBudget")
 class BybitPositionSizer:
     """Futures Position Sizer with Liquidation & Instrument Step Validation."""
 
-    def __init__(self, default_risk_pct: float = 2.0, default_leverage: int = 5, default_mmr: float = 0.005):
+    def __init__(self, default_risk_pct: float = 2.0, default_leverage: int = 5, default_mmr: float = 0.005, max_risk_dollars: float = 15.0):
         load_dotenv()
         env_risk = os.getenv("MAX_CAPITAL_RISK_PERCENT")
         env_lev = os.getenv("DEFAULT_LEVERAGE")
+        env_max_dollars = os.getenv("MAX_RISK_DOLLARS")
         self.default_risk_pct = float(env_risk) if env_risk else default_risk_pct
         self.default_leverage = int(env_lev) if env_lev else default_leverage
         self.default_mmr = default_mmr  # Maintenance Margin Rate ~0.5%
+        self.max_risk_dollars = float(env_max_dollars) if env_max_dollars else max_risk_dollars
 
     def calculate_liquidation_price(self, entry: float, leverage: int, direction: str, mmr: float = None) -> float:
         """Estimates isolated liquidation price.
@@ -84,13 +86,15 @@ class BybitPositionSizer:
         risk_pct: float = None,
         leverage: int = None,
         max_position_pct: float = 75.0,
-        lot_info: dict = None
+        lot_info: dict = None,
+        max_risk_dollars: float = None
     ) -> dict:
         """Calculates precise futures contract size satisfying risk limits."""
         symbol = symbol.upper()
         direction = "LONG" if direction.upper() in ("LONG", "BUY") else "SHORT"
         risk_pct = risk_pct if risk_pct is not None else self.default_risk_pct
         leverage = leverage if leverage is not None else self.default_leverage
+        max_dollars = max_risk_dollars if max_risk_dollars is not None else self.max_risk_dollars
 
         entry = float(entry_price)
         sl = float(stop_loss_price)
@@ -111,8 +115,9 @@ class BybitPositionSizer:
         if not safe_liq:
             raise ValueError(f"Liquidation Safety Check Failed: {liq_msg}. Reduce leverage or tighten stop-loss.")
 
-        # 2. Risk capital allocation
-        risk_capital = bal * (risk_pct / 100.0)
+        # 2. Risk capital allocation (Capped strictly at max_dollars e.g. 15 USDT)
+        pct_risk_capital = bal * (risk_pct / 100.0)
+        risk_capital = min(pct_risk_capital, max_dollars)
         raw_qty = risk_capital / risk_per_unit
 
         # 3. Maximum notional exposure cap

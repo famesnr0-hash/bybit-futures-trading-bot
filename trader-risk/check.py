@@ -39,6 +39,7 @@ class BybitRiskGate:
         self.max_risk_pct = float(env_risk) if env_risk else max_risk_pct
         self.daily_drawdown_limit_pct = float(env_dd) if env_dd else daily_drawdown_limit_pct
         self.max_open_positions = int(env_max_pos) if env_max_pos else max_open_positions
+        self.max_risk_dollars = float(os.getenv("MAX_RISK_DOLLARS", "15.0"))
         self.state_dir = state_dir
         os.makedirs(self.state_dir, exist_ok=True)
         self.state_file = os.path.join(self.state_dir, "risk_state.json")
@@ -156,10 +157,10 @@ class BybitRiskGate:
         if initial_margin > available_balance:
             reasons.append(f"INSUFFICIENT MARGIN: Initial margin ${initial_margin:.2f} > available balance ${available_balance:.2f}.")
 
-        # 5. Capital risk percentage check
-        allowed_risk_dollars = current_equity * (self.max_risk_pct / 100.0)
-        if risk_dollars > allowed_risk_dollars * 1.05:  # small 5% float tolerance
-            reasons.append(f"MAX RISK EXCEEDED: Trade risk ${risk_dollars:.2f} exceeds {self.max_risk_pct}% limit (${allowed_risk_dollars:.2f}).")
+        # 5. Capital risk check (Strict 15 USDT cap with 15% step quantizing buffer)
+        allowed_risk_dollars = min(current_equity * (self.max_risk_pct / 100.0), self.max_risk_dollars)
+        if risk_dollars > allowed_risk_dollars * 1.15:  # small 15% tolerance for minimum contract steps
+            reasons.append(f"MAX RISK EXCEEDED: Trade risk ${risk_dollars:.2f} exceeds limit (${allowed_risk_dollars:.2f} cap).")
 
         # 6. Stop loss integrity check
         if direction == "LONG" and stop_loss >= entry_price:

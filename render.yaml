@@ -18,6 +18,8 @@ services:
         value: "5"
       - key: MAX_CAPITAL_RISK_PERCENT
         value: "2.0"
+      - key: MAX_RISK_DOLLARS
+        value: "15.0"
       - key: DAILY_DRAWDOWN_LIMIT_PERCENT
         value: "5.0"
       - key: ATR_MULTIPLIER

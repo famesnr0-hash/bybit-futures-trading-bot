@@ -96,12 +96,20 @@ class BybitEntryDetector:
         if len(df) < 25:
             return {"triggered": False, "symbol": symbol, "status": "insufficient_data"}
 
-        # We evaluate the latest completed bar (p) vs current forming bar (c)
-        c = df.iloc[-1]
-        p = df.iloc[-2]
-        pp = df.iloc[-3] if len(df) >= 3 else p
+        # Strict Closed-Candle Guard:
+        # Never evaluate forming/incomplete bars (iloc[-1]) which causes intra-candle fakeout traps.
+        # c = latest FULLY CLOSED bar (iloc[-2])
+        # p = prior closed bar (iloc[-3])
+        # pp = second prior closed bar (iloc[-4])
+        # live_price = current live tick price used for order execution (iloc[-1]["close"])
+        c = df.iloc[-2]
+        p = df.iloc[-3]
+        pp = df.iloc[-4] if len(df) >= 4 else p
 
-        current_price = float(c["close"])
+        closed_candle_time = c["datetime"]
+        closed_candle_start = int(c["start"])
+        live_price = float(df.iloc[-1]["close"])
+        current_price = live_price
         atr = float(c["atr14"]) if not pd.isna(c["atr14"]) else 0.0
 
         signals = []
@@ -195,7 +203,9 @@ class BybitEntryDetector:
                 "rsi": float(c["rsi14"]),
                 "atr": atr,
                 "ema20": float(c["ema20"]),
-                "ema50": float(c["ema50"])
+                "ema50": float(c["ema50"]),
+                "candle_time": str(closed_candle_time),
+                "candle_start": closed_candle_start,
             }
 
         # Pick signal with highest confidence
@@ -211,14 +221,15 @@ class BybitEntryDetector:
             "status": "triggered",
             "direction": best["direction"],
             "setup": best["setup"],
-            "reason": best["reason"],
+            "reason": f"{best['reason']} [Confirmed Closed Candle @ {closed_candle_time}]",
             "confidence": best["confidence"],
             "entry_price": current_price,
             "atr": atr,
             "swing_low": swing_low,
             "swing_high": swing_high,
             "timeframe": interval,
-            "timestamp": str(c["datetime"])
+            "timestamp": str(closed_candle_time),
+            "candle_start": closed_candle_start,
         }
 
 

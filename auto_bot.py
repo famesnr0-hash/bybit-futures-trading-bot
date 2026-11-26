@@ -96,6 +96,8 @@ class AutonomousTradingBot:
         self.is_demo = (self.mode == "demo")
         self.risk_pct = risk_pct
         self.leverage = leverage
+        self.max_risk_dollars = float(os.getenv("MAX_RISK_DOLLARS", "15.0"))
+        self._last_entered_candle = {}
         self.dry_run = dry_run
         self.dynamic_scan = dynamic_scan
         self.logger = logger or logging.getLogger("AutoBot")
@@ -106,7 +108,8 @@ class AutonomousTradingBot:
         self.logger.info(f"   Market Mode  : {'DYNAMIC SCANNER (Top Liquid Perpetuals)' if self.dynamic_scan else 'STATIC LIST'}")
         self.logger.info(f"   Base Symbols : {', '.join(self.symbols)}")
         self.logger.info(f"   Timeframe    : {self.timeframe}m")
-        self.logger.info(f"   Max Risk/Trd : {self.risk_pct}%")
+        self.logger.info(f"   Max Risk/Trd : ${self.max_risk_dollars:.2f} USDT (Strict Cap) / {self.risk_pct}%")
+        self.logger.info(f"   Candle Guard : STRICT CLOSED-CANDLE CONFIRMATION (iloc[-2])")
         self.logger.info(f"   Leverage     : {self.leverage}x")
         self.logger.info(f"   Dry Run      : {'ENABLED' if self.dry_run else 'DISABLED'}")
         self.logger.info("=" * 65)
@@ -317,7 +320,12 @@ class AutonomousTradingBot:
                 self.logger.info(f"    - {symbol}: No trigger (Price: {entry_eval.get('price')}, RSI: {entry_eval.get('rsi', 0):.1f})")
                 continue
 
-            # Setup Triggered!
+            # Setup Triggered on Confirmed Closed Candle!
+            candle_start = entry_eval.get("candle_start")
+            if candle_start and self._last_entered_candle.get(symbol) == candle_start:
+                self.logger.info(f"    - {symbol}: Setup on closed candle {candle_start} was already processed. Waiting for next closed candle.")
+                continue
+
             direction = entry_eval["direction"]
             setup = entry_eval["setup"]
             entry_price = entry_eval["entry_price"]
@@ -362,7 +370,7 @@ class AutonomousTradingBot:
 
             self.logger.info(f"    - Exit Plan: SL = {stop_loss} | TP = {take_profit} | R:R = {rr_ratio:.2f}")
 
-            # 7. Sizing & Liquidation Check
+            # 7. Sizing & Liquidation Check (Strict 15 USDT Risk Cap)
             lot_info = self.instrument_specs.get(symbol)
             try:
                 order_plan = self.position_sizer.size_order(
@@ -374,7 +382,8 @@ class AutonomousTradingBot:
                     balance=avail_bal,
                     risk_pct=self.risk_pct,
                     leverage=self.leverage,
-                    lot_info=lot_info
+                    lot_info=lot_info,
+                    max_risk_dollars=self.max_risk_dollars
                 )
             except Exception as e:
                 self.logger.error(f"[-] Position sizing rejected for {symbol}: {e}")
@@ -421,7 +430,8 @@ class AutonomousTradingBot:
                 "rr_ratio": rr_ratio,
                 "order_plan": order_plan,
                 "quality_score": round(quality_score, 2),
-                "reason": entry_eval.get("reason", "")
+                "reason": entry_eval.get("reason", ""),
+                "candle_start": candle_start,
             })
 
         if not candidate_setups:
@@ -494,6 +504,8 @@ class AutonomousTradingBot:
                 if exec_res.get("success"):
                     self.logger.info(f"[+] ORDER FILLED SUCCESSFULLY! Bybit Order ID: {exec_res.get('orderId')}")
                     active_symbols.append(symbol)
+                    if c.get("candle_start"):
+                        self._last_entered_candle[symbol] = c["candle_start"]
                     try:
                         journal.log_trade(
                             symbol=symbol,
