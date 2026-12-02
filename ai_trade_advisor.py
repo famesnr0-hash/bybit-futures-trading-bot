@@ -34,23 +34,34 @@ ACTION_SHORT = {
 }
 
 _model = None
+_model_type = None
 _last_advice = {}  # {symbol: {"action_id": int, "action_name": str, "timestamp": float}}
 
 
 def _load_model():
-    global _model
+    global _model, _model_type
     if _model is not None:
         return _model
     
     if os.path.exists(MODEL_PATH):
         try:
             import xgboost as xgb
-            _model = xgb.XGBClassifier()
-            _model.load_model(MODEL_PATH)
-            logger.info(f"Loaded AI Trade Manager model from {MODEL_PATH}")
+            try:
+                clf = xgb.XGBClassifier()
+                clf.load_model(MODEL_PATH)
+                _model = clf
+                _model_type = "sklearn"
+                logger.info(f"Loaded AI Trade Manager model from {MODEL_PATH}")
+            except Exception:
+                booster = xgb.Booster()
+                booster.load_model(MODEL_PATH)
+                _model = booster
+                _model_type = "booster"
+                logger.info(f"Loaded AI Trade Manager XGBoost Booster (sklearn-free) from {MODEL_PATH}")
         except Exception as e:
             logger.warning(f"Could not load XGBoost model ({e}). Using expert rule fallback.")
             _model = None
+            _model_type = None
     return _model
 
 
@@ -153,8 +164,13 @@ def evaluate_open_position(symbol: str, side_str: str, entry_price: float, curre
     
     if model is not None:
         feature_order = ["cur_r", "bars_held", "rsi", "rsi_delta", "vol_ratio", "upper_wick_ratio", "lower_wick_ratio", "ema_dist_atr", "side"]
-        sample = np.array([[features[k] for k in feature_order]])
-        probs = model.predict_proba(sample)[0]
+        sample = np.array([[features[k] for k in feature_order]], dtype=float)
+        if _model_type == "booster":
+            import xgboost as xgb
+            dmat = xgb.DMatrix(sample, feature_names=feature_order)
+            probs = np.asarray(model.predict(dmat)[0], dtype=float)
+        else:
+            probs = model.predict_proba(sample)[0]
         action_id = int(np.argmax(probs))
         confidence = float(probs[action_id]) * 100
         inference_mode = "xgboost"
