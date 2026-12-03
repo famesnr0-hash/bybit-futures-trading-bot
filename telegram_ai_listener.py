@@ -9,6 +9,7 @@ using Groq and Google Gemini API.
 
 import os
 import sys
+import re
 import json
 import time
 import logging
@@ -59,20 +60,65 @@ def send_chat_action(chat_id: str, action: str = "typing"):
         pass
 
 
+def _strip_html_tags(text: str) -> str:
+    """Removes Telegram HTML tags for clean plain-text fallback."""
+    cleaned = re.sub(r"</?(?:b|strong|i|em|u|ins|s|strike|del|code|pre|tg-spoiler|a(?:\s+[^>]*)?)>", "", text, flags=re.IGNORECASE)
+    return cleaned.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+
+def _sanitize_telegram_html(text: str) -> str:
+    """Normalizes bullets, escapes stray '<'/'&', and safely truncates without breaking HTML tags."""
+    # Convert markdown '* ' bullets at start of lines into clean bullet points
+    text = re.sub(r"(?m)^\s*\*\s+", "• ", text)
+    # Escape stray '&' not already an HTML entity
+    text = re.sub(r"&(?!amp;|lt;|gt;|quot;|#\d+;)", "&amp;", text)
+    # Escape stray '<' not starting a valid Telegram HTML tag
+    valid_tag_re = re.compile(r"</?(?:b|strong|i|em|u|ins|s|strike|del|code|pre|tg-spoiler|a(?:\s+[^>]*)?)>", re.IGNORECASE)
+    parts = []
+    last = 0
+    for m in valid_tag_re.finditer(text):
+        parts.append(text[last:m.start()].replace("<", "&lt;"))
+        parts.append(m.group(0))
+        last = m.end()
+    parts.append(text[last:].replace("<", "&lt;"))
+    text = "".join(parts)
+
+    # Safe truncation under Telegram's 4096-char limit without cutting inside a tag
+    if len(text) > 3950:
+        cut = text.rfind("\n", 0, 3940)
+        if cut < 2000:
+            cut = 3940
+        text = text[:cut]
+        # Avoid cutting inside an incomplete '<...>' tag
+        last_lt = text.rfind("<")
+        last_gt = text.rfind(">")
+        if last_lt > last_gt:
+            text = text[:last_lt]
+        text += "\n..."
+
+    # Close any unclosed <b>, <i>, <code> tags
+    for tag in ("b", "i", "code"):
+        opens = len(re.findall(rf"<{tag}>", text, flags=re.IGNORECASE))
+        closes = len(re.findall(rf"</{tag}>", text, flags=re.IGNORECASE))
+        if opens > closes:
+            text += f"</{tag}>" * (opens - closes)
+    return text
+
+
 def send_telegram_reply(chat_id: str, text: str, parse_mode: str = "HTML"):
-    """Sends a reply to the user, with automatic plain-text fallback if formatting fails."""
+    """Sends a reply to the user, with sanitized HTML and clean plain-text fallback."""
     token = _get_token()
     if not token or not text:
         return
 
     url = f"https://api.telegram.org/bot{token}/sendMessage"
-    # Telegram message max length is 4096 chars
-    if len(text) > 4000:
-        text = text[:3990] + "\n..."
+    send_text = _sanitize_telegram_html(text) if parse_mode == "HTML" else text
+    if len(send_text) > 4000:
+        send_text = send_text[:3990] + "\n..."
 
     payload = json.dumps({
         "chat_id": chat_id,
-        "text": text,
+        "text": send_text,
         "parse_mode": parse_mode,
         "disable_web_page_preview": True
     }).encode("utf-8")
@@ -83,9 +129,12 @@ def send_telegram_reply(chat_id: str, text: str, parse_mode: str = "HTML"):
             return resp.status
     except Exception:
         try:
+            plain_text = _strip_html_tags(send_text)
+            if len(plain_text) > 4000:
+                plain_text = plain_text[:3990] + "\n..."
             plain_payload = json.dumps({
                 "chat_id": chat_id,
-                "text": text,
+                "text": plain_text,
                 "disable_web_page_preview": True
             }).encode("utf-8")
             req = urllib.request.Request(url, data=plain_payload, headers={"Content-Type": "application/json"})
